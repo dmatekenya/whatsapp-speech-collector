@@ -85,8 +85,8 @@ session_size: 10              # prompts per session before the bot pauses
 assignment_expiry_hours: 24   # unanswered prompts return to the pool
 max_retakes_per_prompt: 2
 targets_minutes:              # per participant
-  per_participant: 20
-  # 6 + 5 + 5 + 4 minutes: 30% scripted (sentences), 70% spontaneous (the rest).
+  per_participant: 60
+  # 18 + 15 + 15 + 12 minutes.: 30% scripted (sentences), 70% spontaneous (the rest).
   split: {sentence: 0.30, image: 0.25, conversation_starter: 0.25, free_speech: 0.20}
 # Clip length: participants are asked for 15 to 30 seconds; slow readers and natural speech may
 # run longer (see clip_limits above).

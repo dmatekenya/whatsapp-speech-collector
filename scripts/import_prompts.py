@@ -5,11 +5,14 @@
     uv run python -m scripts.import_prompts images data/prompts/images/batch --source ai-generated
 
 Prompts already in the bank (same normalized text, or for images the same
-file bytes) are reported and skipped, so re-importing a batch is safe.
+file bytes) are reported and skipped by default. For text prompts, --sync
+activates matches, updates their domain and review attributes, and deactivates
+active prompts outside the approved CSV, excluding protected IDs.
 
 Valid rows are imported and invalid ones skipped (in one transaction); the
 rejected rows are written to <name>_rejected.csv with a rejection_reason
-column. Use --strict to import nothing unless every row is valid.
+column. Sync uses only valid rows to determine the approved set. Use
+--strict to apply no changes unless every row is valid.
 """
 
 import argparse
@@ -30,6 +33,9 @@ def main() -> None:
     parser.add_argument("path", type=Path, help="CSV file, or the batch folder for image prompts")
     parser.add_argument("--dry-run", action="store_true", help="validate and report, write nothing")
     parser.add_argument(
+        "--sync", action="store_true", help="sync sentences or conversation_starters to the approved CSV"
+    )
+    parser.add_argument(
         "--write-ids",
         action="store_true",
         help="also write <name>_imported.csv with prompt IDs (the original is never changed)",
@@ -45,6 +51,11 @@ def main() -> None:
     types = config.options["prompt_types"]
     if args.prompt_type not in types:
         parser.error(f"unknown prompt type {args.prompt_type!r}; configured: {', '.join(types)}")
+    if args.sync and (
+        args.prompt_type not in {"sentences", "conversation_starters"}
+        or types[args.prompt_type].get("kind") == IMAGE_FOLDER
+    ):
+        parser.error("--sync only applies to sentences and conversation_starters")
 
     importer: BatchImporter
     if types[args.prompt_type].get("kind") == IMAGE_FOLDER:
@@ -54,7 +65,7 @@ def main() -> None:
     else:
         if args.source is not None:
             parser.error("--source only applies to image prompts; CSVs have a source column")
-        importer = PromptImporter(config, args.prompt_type, source_file=args.path.name)
+        importer = PromptImporter(config, args.prompt_type, source_file=args.path.name, sync=args.sync)
 
     try:
         report = run_import(

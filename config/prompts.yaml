@@ -13,6 +13,8 @@
 # in capitals flagged all_caps, except all_caps_exceptions (compared
 # case-sensitively, as written).
 
+sync_protected_ids: [S12577, C0482]
+
 prompt_types:
   sentences:
     prompt_type: sentence
@@ -40,6 +42,9 @@ prompt_types:
     attributes:
       license: {type: text}
       notes: {type: text}
+      topic: {type: text}
+      review_id: {type: text}
+      text_change: {type: text}
 
   conversation_starters:
     prompt_type: conversation_starter
@@ -60,6 +65,9 @@ prompt_types:
       prompt_id: {type: text}
     attributes:
       notes: {type: text}
+      topic: {type: text}
+      review_id: {type: text}
+      text_change: {type: text}
 
   images:
     prompt_type: image

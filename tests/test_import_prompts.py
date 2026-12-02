@@ -2,7 +2,7 @@ import csv
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from src.importers.framework import FieldError, ImportReport, load_config, run_import
 from src.importers.prompts import DEFAULT_CONFIG, PromptImporter, SentenceRules, normalize_domain
@@ -417,3 +417,101 @@ def test_dry_run_and_ids_copy(clean_db: None, tmp_path: Path) -> None:
         copied = list(csv.DictReader(handle))
     # The in-file duplicate gets the ID of the row it duplicates.
     assert [row["prompt_id"] for row in copied] == ["S00001", "S00001"]
+
+
+@pytest.mark.parametrize(
+    "type_key,other_key,protected_id,first_id,texts",
+    [
+        ("sentences", "conversation_starters", "S12577", "S00001", [S1, S2, S3, S4, S5]),
+        ("conversation_starters", "sentences", "C0482", "C0001", [
+            "How was your day?", "What did you eat?", "Where did you go?",
+            "Who did you meet?", "What did you learn?",
+        ]),
+    ],
+)
+def test_sync_approved_set(
+    clean_db: None, tmp_path: Path, type_key: str, other_key: str, protected_id: str,
+    first_id: str, texts: list[str],
+) -> None:
+    match, removed, protected, active, new = texts
+    header = [*HEADER, "topic", "review_id", "text_change"]
+    path = write_csv(tmp_path, "approved.csv", [
+        [match.lower().rstrip("?."), "csv", "Health Care", "updated", "0042", ""],
+        [protected, "csv", "changed", "changed", "changed", "changed"],
+        [active, "csv", "old", "", "", ""],
+        [new, "csv", "food", "new topic", "0043", "edited"],
+        ["Short", "csv", "food", "", "", ""],
+    ], header)
+    importer = PromptImporter.from_file(type_key, path, sync=True)
+    other = PromptImporter.from_file(other_key, path)
+    factory = db.get_sync_sessionmaker()
+    with factory.begin() as session:
+        for prompt_id, value, enabled, source_file in [
+            ("match", match, False, "older.csv"),
+            ("removed", removed, True, "older.csv"),
+            (protected_id, protected, True, "protected.csv"),
+            ("active", active, True, "older.csv"),
+            ("removed-too", removed + " Again", True, "older.csv"),
+            ("removed-other-source", removed + " Later", True, "another.csv"),
+            ("other-type", match, True, "other.csv"),
+        ]:
+            session.add(Prompt(
+                prompt_id=prompt_id,
+                prompt_type=other.prompt_type if prompt_id == "other-type" else importer.prompt_type,
+                text=value,
+                normalized_text=importer.rules.normalize(value),
+                source="original",
+                source_file=source_file,
+                domain="old",
+                active=enabled,
+                attributes={"notes": "keep", "topic": "old", "text_change": "earlier"},
+            ))
+
+    def row_versions() -> dict[str, str]:
+        with factory() as session:
+            rows = session.execute(text("SELECT prompt_id, xmin::text FROM prompts"))
+            return {prompt_id: version for prompt_id, version in rows}
+
+    before = row_versions()
+    dry = run_import(importer, path, factory, dry_run=True, write_ids=True)
+    assert not dry.committed and row_versions() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["approved.csv"]
+    rendered = dry.render()
+    for label, count in {
+        "new": 1, "matched-and-activated": 1, "matched-already-active": 1,
+        "to-deactivate": 3, "protected-skipped": 1, "rejected": 1,
+    }.items():
+        assert f"{label}: {count}" in rendered
+    assert dry.value_counts["source_file (to-deactivate)"] == {"older.csv": 2, "another.csv": 1}
+    assert "rejection reasons:" in rendered
+    assert "fewer than" in rendered
+
+    report = run_import(importer, path, factory)
+    assert report.committed
+    result = {p.prompt_id: p for p in prompts()}
+    assert result[first_id].active and result[first_id].source_file == path.name
+    assert result[first_id].attributes == {
+        "topic": "new topic", "review_id": "0043", "text_change": "edited",
+    }
+    assert result["match"].active and result["match"].domain == "health_care"
+    assert result["match"].source_file == "older.csv" and result["match"].text == match
+    assert result["match"].attributes == {
+        "notes": "keep", "topic": "updated", "review_id": "0042", "text_change": "earlier",
+    }
+    assert all(not result[key].active for key in ("removed", "removed-too", "removed-other-source"))
+    updated = row_versions()
+    assert updated[protected_id] == before[protected_id]
+    assert updated["other-type"] == before["other-type"]
+
+    again = run_import(importer, path, factory)
+    assert again.committed and again.counts["new"] == again.counts["to-deactivate"] == 0
+    assert again.counts["matched-and-activated"] == 0
+    assert row_versions() == updated
+
+    # A protected prompt also stays untouched when absent from the CSV.
+    approved_rows = read_rows(path)
+    write_csv(tmp_path, path.name, [
+        [row[column] for column in header] for row in approved_rows if row["text"] != protected
+    ], header)
+    assert run_import(importer, path, factory).counts["protected-skipped"] == 1
+    assert row_versions() == updated

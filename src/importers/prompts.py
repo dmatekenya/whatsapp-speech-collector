@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +17,8 @@ from src.importers.framework import (
     ParsedRow,
     load_config,
     next_id,
-    parse_specs,
     normalize_whitespace,
+    parse_specs,
     peek_next_id,
 )
 from src.storage.models import Prompt
@@ -31,6 +32,7 @@ SENTENCE_END = ".?!"
 WEAK_PUNCTUATION = ",;:-"
 CLOSING_QUOTES = "\"”’'"
 LETTER_RUNS = re.compile(r"[^\W\d_]+")
+SYNC_ATTRIBUTES = ("topic", "review_id", "text_change")
 
 
 # ============================================================
@@ -153,7 +155,9 @@ class PromptImporter(BatchImporter):
     id_column = "prompt_id"
     allows_partial = True  # invalid rows go to <name>_rejected.csv; --strict turns this off
 
-    def __init__(self, config: ImportConfig, type_key: str, source_file: str) -> None:
+    def __init__(
+        self, config: ImportConfig, type_key: str, source_file: str, *, sync: bool = False
+    ) -> None:
         types = config.options["prompt_types"]
         if type_key not in types:
             raise ValueError(f"Unknown prompt type {type_key!r}; configured: {', '.join(types)}")
@@ -170,15 +174,17 @@ class PromptImporter(BatchImporter):
         self.prompt_type = self.type_options["prompt_type"]
         self.title = f"PROMPTS ({type_key})"
         self.source_file = source_file
+        self.sync = sync
+        self.sync_protected_ids = set(config.options.get("sync_protected_ids", []))
         self.rules = SentenceRules(self.type_options)
         self.parsers["sentence"] = lambda value, spec: self.rules.clean(value)
         self.parsers["domain"] = normalize_domain
 
     @classmethod
     def from_file(
-        cls, type_key: str, csv_path: Path, config_path: Path = DEFAULT_CONFIG
+        cls, type_key: str, csv_path: Path, config_path: Path = DEFAULT_CONFIG, *, sync: bool = False
     ) -> "PromptImporter":
-        return cls(load_config(config_path), type_key, source_file=csv_path.name)
+        return cls(load_config(config_path), type_key, source_file=csv_path.name, sync=sync)
 
     def _key(self, row: ParsedRow) -> str:
         return self.rules.normalize(row.values["text"])
@@ -235,18 +241,54 @@ class PromptImporter(BatchImporter):
             report.counts[f"flagged {name}" if value is True else f"flagged {name}={value}"] += 1
         return flags
 
+    def _sync_existing(
+        self,
+        rows_by_key: dict[str, ParsedRow],
+        existing: list[Prompt],
+        report: ImportReport,
+        dry_run: bool,
+    ) -> None:
+        report.counts.update({
+            "matched-and-activated": 0,
+            "matched-already-active": 0,
+            "to-deactivate": 0,
+            "protected-skipped": 0,
+        })
+        by_source: Counter[str] = Counter()
+        for prompt in existing:
+            row = rows_by_key.get(prompt.normalized_text or "")
+            if prompt.prompt_id in self.sync_protected_ids:
+                report.counts["protected-skipped"] += 1
+            elif row is None:
+                report.counts["to-deactivate"] += 1
+                by_source[prompt.source_file] += 1
+                if not dry_run:
+                    prompt.active = False
+            else:
+                status = "matched-already-active" if prompt.active else "matched-and-activated"
+                report.counts[status] += 1
+                if not dry_run:
+                    prompt.active = True
+                    prompt.domain = row.values.get("domain")
+                    prompt.attributes = prompt.attributes | {
+                        name: row.attributes[name] for name in SYNC_ATTRIBUTES if name in row.attributes
+                    }
+        report.value_counts["source_file (to-deactivate)"] = by_source
+
     def apply(
         self, session: Session, rows: list[ParsedRow], report: ImportReport, dry_run: bool
     ) -> dict[int, str]:
         keys = [self._key(row) for row in rows]
-        existing = {
-            p.normalized_text: p
-            for p in session.scalars(
-                select(Prompt).where(
-                    Prompt.prompt_type == self.prompt_type, Prompt.normalized_text.in_(keys)
-                )
-            )
-        }
+        rows_by_key = {key: row for row, key in zip(rows, keys, strict=True) if not row.skip}
+        candidates = Prompt.normalized_text.in_(rows_by_key)
+        if self.sync:
+            candidates = candidates | Prompt.active.is_(True)
+        existing_prompts = list(
+            session.scalars(select(Prompt).where(Prompt.prompt_type == self.prompt_type, candidates))
+        )
+        existing = {p.normalized_text: p for p in existing_prompts}
+        if self.sync:
+            self._sync_existing(rows_by_key, existing_prompts, report, dry_run)
         given_ids = [row.values["prompt_id"] for row in rows if "prompt_id" in row.values]
         by_id = {
             p.prompt_id: p
@@ -261,7 +303,8 @@ class PromptImporter(BatchImporter):
                 report.counts["skipped: duplicate in file"] += 1
                 continue
             if key in existing:
-                report.counts["skipped: already in prompt bank"] += 1
+                if not self.sync:
+                    report.counts["skipped: already in prompt bank"] += 1
                 ids[row.number] = key_ids[key] = existing[key].prompt_id
                 continue
             given_id = row.values.get("prompt_id")
@@ -276,7 +319,8 @@ class PromptImporter(BatchImporter):
                 )
             new_rows.append(row)
 
-        report.counts["would import" if dry_run else "imported"] += len(new_rows)
+        new_label = "new" if self.sync else "would import" if dry_run else "imported"
+        report.counts[new_label] += len(new_rows)
         flags_by_row = {row.number: self._flags(row, report) for row in new_rows}
         prefix, width, sequence = (
             self.type_options["id_prefix"],

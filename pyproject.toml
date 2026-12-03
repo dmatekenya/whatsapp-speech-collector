@@ -47,7 +47,7 @@ dependencies = [
 ]
 [project.optional-dependencies]
 docs = [
-	"jupyter-book==1.0.4.post1",
+	"jupyter-book==2.2.0",
 	"sphinxcontrib-mermaid==1.2.3",
 ]
 

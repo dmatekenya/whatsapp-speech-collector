@@ -53,6 +53,7 @@ analysis = [
 	"matplotlib>=3.11.2",
 	"pandas>=3.1.2",
 	"scikit-learn>=1.9.1",
+	"silero-vad>=6.3",
 ]
 docs = [
 	"jupyter-book==1.0.4.post1",

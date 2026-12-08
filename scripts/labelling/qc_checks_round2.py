@@ -630,17 +630,181 @@ def part3(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
     return res
 
 
+# ======
+# PART 4
+# ======
+# Noise as a descriptor, not a check: how measured noise relates to "All words clear" and usable
+# among speech clips, and three bands for the dataset. Direction: "high" = a high value is noisier.
+NOISE = {"level_snr_db": "low", "noise_floor_dbfs": "high", "wada_snr_db": "low", "flatness": "high"}
+BAND_FEATURE = "level_snr_db"      # the band feature; noise_floor_dbfs is reported alongside
+BAND_USABLE = 0.95                 # noticeable: the noisiest run of ventiles with usable below this
+MIN_EVIDENCE = 20                  # validated range ends where fewer labelled clips are noisier
+CLEAR = "All: every word clear"
+CLEAN, NOTICEABLE, BEYOND = "clean", "noticeable", "beyond_validated"
+
+
+def boot_rates(frame: pd.DataFrame, cols: list[str], seed: int) -> dict:
+    """Rates with 95% participant-bootstrap intervals."""
+    rng = np.random.default_rng(seed)
+    groups = [g for _, g in frame.groupby("participant_id")]
+    draws = {k: [] for k in cols}
+    for _ in range(N_BOOT):
+        b = pd.concat([groups[i] for i in rng.integers(0, len(groups), len(groups))])
+        for k in cols:
+            draws[k].append(b[k].mean())
+    return {k: {"rate": float(frame[k].mean()), "ci": [float(np.nanpercentile(v, 2.5)),
+                                                        float(np.nanpercentile(v, 97.5))]}
+            for k, v in draws.items()}
+
+
+def noisiness(x: pd.Series, direction: str) -> pd.Series:
+    """Higher = noisier, whatever the feature's units."""
+    return x if direction == "high" else -x
+
+
+def band_edges(sp: pd.DataFrame, feature: str, direction: str) -> dict:
+    """noticeable_at: start of the noisiest run of ventiles whose usable rate is below
+    BAND_USABLE; beyond_at: noisiness of the MIN_EVIDENCE-th noisiest labelled clip."""
+    nz = noisiness(sp[feature], direction)
+    v = pd.qcut(nz.rank(method="first"), 20, labels=False)
+    rates = sp.usable.groupby(v).mean()
+    start = 20
+    for k in range(19, -1, -1):
+        if rates[k] >= BAND_USABLE:
+            break
+        start = k
+    noticeable = float(nz[v >= start].min()) if start < 20 else None
+    beyond = float(np.sort(nz.to_numpy())[-MIN_EVIDENCE])
+    back = (lambda t: t) if direction == "high" else (lambda t: -t)
+    return {"noticeable_at": None if noticeable is None else back(noticeable), "beyond_at": back(beyond),
+            "direction": direction, "rule": f"noticeable when {feature} {'>=' if direction == 'high' else '<='} "
+            f"noticeable_at; beyond the validated range when {'>' if direction == 'high' else '<'} beyond_at"}
+
+
+def band_of(x: pd.Series, edges: dict) -> np.ndarray:
+    nz = noisiness(x, edges["direction"])
+    to_nz = (lambda t: t) if edges["direction"] == "high" else (lambda t: -t)
+    out = np.full(len(x), CLEAN, dtype=object)
+    if edges["noticeable_at"] is not None:
+        out[(nz >= to_nz(edges["noticeable_at"])).to_numpy()] = NOTICEABLE
+    out[(nz > to_nz(edges["beyond_at"])).to_numpy()] = BEYOND
+    return out
+
+
+def noise_plot(tables: dict, edges: dict, path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ink, ink2, grid = "#191919", "#666666", "#e7e7e7"
+    colors = {"usable": "#257de0", "clear": "#f47230"}
+    names = {"usable": "Usable", "clear": "All words clear"}
+    fig, axes = plt.subplots(1, len(tables), figsize=(11, 4.2), sharey=True)
+    for ax, (feature, rows) in zip(axes, tables.items()):
+        x = np.arange(len(rows))
+        for i, k in enumerate(("usable", "clear")):
+            r = np.array([row[k]["rate"] for row in rows])
+            lo = r - np.array([row[k]["ci"][0] for row in rows])
+            hi = np.array([row[k]["ci"][1] for row in rows]) - r
+            ax.errorbar(x + (i - 0.5) * 0.18, r, yerr=[lo, hi], color=colors[k], marker="o", ms=5,
+                        lw=2, elinewidth=1, capsize=0, label=names[k])
+            ax.annotate(names[k], (x[-1] + 0.25, r[-1]), color=ink2, fontsize=8, va="center")
+        e = edges[feature]
+        for key, label in (("noticeable_at", "noticeable"), ("beyond_at", "beyond validated")):
+            if e[key] is None:
+                continue
+            # Position of the edge between the decile medians (deciles run clean -> noisy).
+            sign = 1 if e["direction"] == "high" else -1
+            mids = sign * np.array([row["mid"] for row in rows])
+            pos = float(np.interp(sign * e[key], mids, x, right=len(rows) - 0.6))
+            ax.axvline(pos, color=ink2, lw=1, ls=(0, (3, 3)))
+            ax.text(pos + 0.08, 0.705, label, color=ink2, fontsize=8, rotation=90, va="bottom")
+        ax.set_xticks(x, [f"{row['mid']:.0f}" for row in rows], fontsize=8, color=ink2)
+        ax.set_xlabel(f"{feature} (decile median, clean → noisy)", color=ink2, fontsize=9)
+        ax.set_xlim(-0.5, len(rows) + 0.6)
+        ax.set_ylim(0.7, 1.01)
+        ax.grid(axis="y", color=grid, lw=0.8)
+        ax.set_axisbelow(True)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color(grid)
+        ax.tick_params(colors=ink2, length=0)
+    axes[0].set_ylabel("Share of speech clips (rater majority)", color=ink2, fontsize=9)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left", labelcolor=ink)
+    fig.suptitle("Noise and listener judgements, speech clips (95% participant-bootstrap intervals)",
+                 color=ink, fontsize=11, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def part4(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
+    c = pd.read_csv(dataset / "clips.csv")
+    d["clear"] = (c.transcribability_majority == CLEAR).astype(float).where(
+        c.transcribability_majority.notna()).to_numpy()
+    d["usable"] = (c.usable_majority == 1).astype(float).to_numpy()
+    d["not_clear"], d["unusable"] = 1 - d.clear, 1 - d.usable
+    p2 = pd.read_csv(dataset / "round2_part2_clips.csv")[["clip", "who"]]
+    d = d.merge(p2, on="clip", how="left")
+    sp = d[d.no_speech == 0].copy()
+    res = {"n_speech": len(sp), "rates": boot_rates(sp, ["clear", "usable"], seed)}
+
+    # Single features, pre-specified directions; usable also without "who is speaking" clips,
+    # whose low SNR comes from the other voice rather than noise.
+    res["single"] = {}
+    for f, direction in NOISE.items():
+        res["single"][f] = {
+            "not_clear": single_auc(sp[sp.clear.notna()], "not_clear", f, direction, seed),
+            "unusable": single_auc(sp, "unusable", f, direction, seed),
+            "unusable_without_who": single_auc(sp[sp.who == 0], "unusable", f, direction, seed)}
+
+    # Deciles (clean -> noisy) of the band feature and the noise floor.
+    tables, edges = {}, {}
+    for f in (BAND_FEATURE, "noise_floor_dbfs"):
+        direction = NOISE[f]
+        dec = pd.qcut(noisiness(sp[f], direction).rank(method="first"), 10, labels=False)
+        rows = []
+        for k, g in sp.groupby(dec):
+            rows.append({"decile": int(k), "lo": float(g[f].min()), "hi": float(g[f].max()),
+                         "mid": float(g[f].median()), "n": len(g), "pilot": int((g.source == "pilot").sum()),
+                         "who": int(g.who.sum()),
+                         **boot_rates(g.dropna(subset=["clear"]), ["clear"], seed),
+                         **boot_rates(g, ["usable"], seed),
+                         "usable_without_who": float(g[g.who == 0].usable.mean())})
+        tables[f], edges[f] = rows, band_edges(sp, f, direction)
+        sp[f"band_{f}"] = band_of(sp[f], edges[f])
+    res["deciles"], res["edges"] = tables, edges
+
+    # Bands: outcome rates, by group, and the labelled real (pilot) clips per band.
+    res["bands"] = {}
+    for f in (BAND_FEATURE, "noise_floor_dbfs"):
+        col = f"band_{f}"
+        res["bands"][f] = {
+            "rates": {b: {"n": len(g), **boot_rates(g.dropna(subset=["clear"]), ["clear"], seed),
+                          **boot_rates(g, ["usable"], seed),
+                          "usable_without_who": float(g[g.who == 0].usable.mean())}
+                      for b, g in sp.groupby(col)},
+            "by_group": pd.crosstab(sp.group, sp[col]).to_dict("index"),
+            "labelled_pilot": sp[sp.source == "pilot"][col].value_counts().to_dict()}
+    res["agreement_between_features"] = pd.crosstab(sp[f"band_{BAND_FEATURE}"], sp["band_noise_floor_dbfs"]).to_dict()
+    res["labelled_range"] = {f: [float(sp[f].min()), float(sp[f].max())] for f in NOISE}
+    noise_plot(tables, edges, dataset / "round2_part4_noise.png")
+    sp[["clip", "source", "group", "clear", "usable", "who", *[f"band_{f}" for f in (BAND_FEATURE, "noise_floor_dbfs")]]
+       ].to_csv(dataset / "round2_part4_clips.csv", index=False)
+    return res
+
+
 # ===
 # RUN
 # ===
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--part", type=int, choices=[1, 2, 3], required=True)
+    p.add_argument("--part", type=int, choices=[1, 2, 3, 4], required=True)
     p.add_argument("--seed", type=int, default=SEED)
     args = p.parse_args(argv)
     d = load_data(args.dataset, args.seed)
-    res = {1: part1, 2: part2, 3: part3}[args.part](d, args.dataset, args.seed)
+    res = {1: part1, 2: part2, 3: part3, 4: part4}[args.part](d, args.dataset, args.seed)
     (args.dataset / f"round2_part{args.part}.json").write_text(json.dumps(_clean(res), indent=1, default=str))
     print(f"wrote {args.dataset / f'round2_part{args.part}.json'}")
     return 0

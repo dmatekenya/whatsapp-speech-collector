@@ -1,13 +1,20 @@
 """Round-2 cut-offs in scripts/labelling/qc_checks_round2.py (needs the analysis extra)."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 pytest.importorskip("pandas")
 pytest.importorskip("sklearn")
 
 from scripts.labelling.qc_checks_round2 import (
+    BEYOND,
+    CLEAN,
+    MIN_EVIDENCE,
+    NOTICEABLE,
     agreement_zones,
+    band_edges,
+    band_of,
     fit_agreement,
     fit_flag,
     fit_pass,
@@ -106,3 +113,31 @@ def test_review_only_respects_the_review_limit():
     cut = fit_review_only(s, y, pilot, 0.95, 0.20)    # 17 of 35 needed for recall 0.95
     assert cut["recall_limited"]
     assert metrics(y, zones_of(s, cut), pilot)["pilot_review_load"] <= 0.20
+
+
+# =====
+# BANDS
+# =====
+def snr_clips():
+    # 200 clips, SNR 80 down to 1 dB; the noisiest 40 (SNR <= 16.5) are 75% usable.
+    snr = np.linspace(80, 1, 200)
+    usable = np.ones(200)
+    usable[160:][::4] = 0
+    return pd.DataFrame({"level_snr_db": snr, "usable": usable})
+
+
+def test_bands_start_where_usability_drops_and_end_where_evidence_runs_out():
+    sp = snr_clips()
+    e = band_edges(sp, "level_snr_db", "low")
+    assert e["noticeable_at"] == sp.level_snr_db[160]
+    assert e["beyond_at"] == np.sort(sp.level_snr_db)[MIN_EVIDENCE - 1]
+    bands = band_of(sp.level_snr_db, e)
+    assert bands[0] == CLEAN and bands[170] == NOTICEABLE and bands[-1] == BEYOND
+    assert (bands == BEYOND).sum() == MIN_EVIDENCE - 1
+
+
+def test_bands_follow_the_direction_of_a_high_is_noisy_feature():
+    sp = snr_clips().assign(noise_floor_dbfs=lambda f: -f.level_snr_db)
+    e = band_edges(sp, "noise_floor_dbfs", "high")
+    bands = band_of(sp.noise_floor_dbfs, e)
+    assert bands[0] == CLEAN and bands[-1] == BEYOND

@@ -1,14 +1,274 @@
 # QC calibration: feature search report
 
 December 2026. Measurement only: nothing in the bot, the worker, the ASR batch or the database
-changes. The rules found here are in `config/qc_checks.yaml` and are scored by `src/qc/checks.py`.
-Nothing calls them yet.
+changes. The checks found here are in `config/qc_checks.yaml` and are scored by
+`src/qc/checks.py`. Nothing calls them yet.
 
-This report covers phases 1 to 4 of the feature search: targets, features, the cross-validated
-search, results and the final rules. The verification sample of new recordings (phase 5) comes
-after it. All numbers are aggregates over the labelled dataset `qc-2026-11`.
+The search ran in two rounds on the labelled dataset `qc-2026-11` (735 clips, 20 participants; see
+B1 for the data). Round 1 (part B) found the features. Round 2 (part A) changed how cut-offs are
+fitted and judged, and its checks are the ones in the config. The verification sample of new
+recordings (phase 5) comes after this report. All numbers are aggregates.
 
-## 1. Data
+## Summary
+
+| Check | Kind | Out-of-fold result [95% CI] | Status |
+|---|---|---|---|
+| No speech | arrival check, then agreement of a signal model and a compression-ratio rule | flag precision 0.95 [0.86, 1.00], recall 0.88 [0.80, 0.95], pilot review 4.5% | working; a combined model is kept as the alternative |
+| Who is speaking (second voice) | review-only rule on the second speaker's speech time | recall 0.59 [0.38, 1.00], pilot review 4.0% | working, review-only |
+| Unusable | any of the two above | flag precision 1.00, recall 0.84 [0.73, 0.93], pilot review 8.3% [4.9, 11.6] | working |
+| Noise band | level SNR: clean / noticeable / beyond the validated range | usable 0.97 / 0.87 / 0.89 | descriptor, not a check |
+| Cut off, music, radio/TV only, too quiet, tier-1 signal check | — | — | dropped (A6) |
+
+The labelled problems are nearly all staged. How the checks behave on real recordings is what
+phase 5 has to measure (A8).
+
+## Part A: round 2 (current)
+
+### A1. What changed from round 1
+
+Round 1 fitted cut-offs on unanimous clips only and judged the pass zone by its miss rate. Both
+left no review zone (B6). Round 2 (`scripts/labelling/qc_checks_round2.py`, same folds and seed):
+
+- **Cut-offs come from out-of-fold scores of all clips.** Each fold's score is calibrated to a
+  probability (a logistic fit on the training scores), because the chosen model can differ between
+  folds and only a common scale can be pooled.
+- **Three zones.**
+  - `flag_at` is the most permissive cut-off whose flagged clips reach the flag precision (at
+    least 5 clips).
+  - `pass_below` comes from a recall criterion: the share of problems not auto-passed.
+  - Clips in between go to review.
+- **Review limit.** The review zone may hold at most 10% of the pilot clips. If the recall cut-off
+  breaks that, `pass_below` is raised until it fits, and the result says recall gave way.
+- **Recall replaces the pass-miss criterion.** Pass miss is reported only as a number.
+- **Nested evaluation.** In each outer fold the model and cut-offs are chosen on inner
+  out-of-fold scores of the training folds, then applied unchanged to the held-out fold.
+- **Intervals.** 95% bootstrap over participants within folds (2,000 draws), overall and by
+  condition.
+- **Rater-split clips** (some raters yes, some no) are reported separately: most should land in
+  review.
+
+Tier-2 criteria: flag precision ≥ 0.95, recall ≥ 0.95, pilot review load ≤ 10%.
+
+### A2. No speech
+
+**Baseline: the arrival check.** The worker's arrival check (active seconds,
+`config` `clip_checks`) rejects 35 clips as no speech: C9 32, C10 3. None of them is a false
+rejection. That is a recall of 0.61 on its own. It flags no clip as `low_speech`.
+
+**Tier 1 (signal only, precision ≥ 0.98, no pilot flags).** 8 flags, precision 0.88, and only 1
+clip beyond the arrival check. **Dropped:** the arrival check already covers clear silence.
+
+**Tier 2, out of fold, all 735 clips:**
+
+| Option | Flag / review / pass | Flag precision | Recall | Pilot review | Rater-split clips (38) |
+|---|---|---|---|---|---|
+| (a) ASR alone | 13 / 88 / 634 | 0.85 [0.69, 1.00] | 0.93 [0.86, 1.00] | 9.3% | 21 review, 12 pass, 5 flag |
+| **(b) one model on signal and ASR** | 30 / 71 / 634 | 0.90 [0.81, 1.00] | 0.95 [0.88, 1.00] | 9.6% | 17 review, 11 pass, 10 flag |
+| Signal alone | 37 / 55 / 643 | 0.92 [0.85, 1.00] | 0.89 [0.82, 0.97] | 3.7% | 13 review, 15 pass, 10 flag |
+| Agreement, least review | 26 / 37 / 672 | 0.92 [0.82, 1.00] | 0.86 [0.79, 0.93] | 1.9% | 12 review, 19 pass, 7 flag |
+| **(c) agreement, highest recall** | 37 / 39 / 659 | 0.95 [0.86, 1.00] | 0.88 [0.80, 0.95] | 4.5% [2, 8] | 8 review, 19 pass, 11 flag |
+
+- No option meets all three criteria. Recall is lost on C10 (silence with background speech):
+  (c) catches 0.65 of its positives, (b) 0.85.
+- **The ASR trade-off is steep.** Recall 0.91 costs 0.5% pilot review; recall 0.96 costs 33%.
+- **Decision.**
+  - (c) is the working tier-2 check: flag if both the signal model and the ASR rule are at or above
+    their cut-offs, pass if both are below, review otherwise.
+  - (b) stays scored in the config as the alternative.
+  - Phase 5 samples clips where they disagree.
+- **Final fit.** Fitted on all clips, (b) reduces to the compression-ratio rule alone: the
+  simplest model within 0.02 AUC. In the nested folds it was a two-feature model in 2 of 5 folds.
+  On the labelled clips the final (b) and (c) disagree on 89 clips.
+- **Rater-split clips mostly pass under (c)** (19 of 38). Raters split on whether background
+  speech counts as a speaker.
+
+### A3. Unusable: cut off and who is speaking
+
+**Examples** (every one is unusable by majority):
+
+| Component | Definition | Clips |
+|---|---|---|
+| Cut off | `n_cut_off >= 2` | 3 (pilot 2, C7 1) |
+| Competing speech | `n_competing_speech >= 2` | 12 (C4 7, C6 3, C8 1, C10 1) |
+| Two or more main speakers | speaker majority | 2 (C10) |
+| Radio, TV or phone only | speaker majority | 3 (C10) |
+| Who is speaking | any of the three above | 17 |
+
+Of the 34 clips unusable among speech, these explain 20. Most of the other 14 are speaker-question
+ties.
+
+**Cut off: dropped.**
+- The feature is the level in the first and last 200 ms against the noise floor
+  (`edge_start_db`, `edge_end_db`, `edge_max_db`).
+- The best is `edge_end_db`, AUC 0.69 [0.48, 0.98]. The silence gaps at the clip edges (Silero VAD)
+  point the wrong way.
+- Within the review limit it catches 1 of 3, at 10.1% pilot review.
+- Phase 5 samples clips with high edge levels to look for real cut-offs.
+
+**Speaker features.** pyannote 3.4 (`speaker-diarization-3.1` and overlapped-speech detection),
+`src/audio/speakers.py`. Single features, in their pre-specified direction:
+
+| Feature | Who is speaking | Competing speech | Two or more main | Radio/TV only |
+|---|---|---|---|---|
+| Second speaker's speech time | 0.90 [0.85, 0.96] | 0.92 [0.88, 0.97] | 0.98 | 0.71 |
+| Dominant speaker's share (low) | 0.88 [0.82, 0.93] | 0.86 | 0.93 | 0.91 |
+| Speakers detected | 0.85 [0.78, 0.94] | 0.90 | 0.92 | 0.62 |
+| Overlap | 0.81 [0.64, 0.97] | 0.87 | 0.98 | 0.43 |
+
+- Clean clips (pilot, C1) have 1 speaker and no second-speaker time. C4 has 2 speakers, with a
+  median of 1.0 s for the second.
+- Radio or TV is heard as one voice, so only the dominant share responds.
+
+**Speaker check.**
+- Out-of-fold AUC is 0.90 [0.86, 0.94].
+- No cut-off reaches 0.95 precision in any fold, so the check is review-only.
+- Trade-off (recall against pilot review): 0.53 at 4.8%; 0.65 at 8.3%; 0.82 at 32%; 0.94 at 34%.
+- **Decision:** the lower-load setting (recall target 0.50), so the combined review load stays
+  within 10%.
+  - Out of fold it catches 10 of 17 clips (recall 0.59 [0.38, 1.00]) at 4.0% [2.0, 6.4] pilot review.
+  - By component: competing speech 7 of 12, two main speakers 2 of 2, radio/TV 1 of 3.
+- The second-speaker features are also kept as descriptors.
+
+**Combined unusable** (no speech, that is the arrival check then (c), plus the speaker check):
+
+| Clips | Flag / review / pass | Flag precision | Recall | Pilot review |
+|---|---|---|---|---|
+| All 735 | 45 / 100 / 590 | 1.00 | 0.84 [0.73, 0.93] | 8.3% [4.9, 11.6] |
+| With speech (678) | 2 / 87 / 589 | 1.00 | 0.59 [0.39, 0.79] | 8.3% |
+
+- **Unusable clips that still pass:** C10 6, C4 4, pilot 2, and 1 each in C6, C7 and C1.
+- **Rater-split clips:** 67 split on usable: 46 pass, 19 review, 2 flag. Most rater-split clips
+  pass, so the review zone doesn't catch the ambiguous clips as hoped.
+- **Speech-only recall is low.** Without a second voice, unusable speech has no reliable
+  signal (B6).
+
+### A4. Music: dropped
+
+- **Labels.** 39 clips have a music majority (C5 34, C6 3, C10 2). The 37 with a main speaker
+  were all judged usable. The other 2 have no speaker, so the no-speech check covers them.
+- **Review-only check** (recall ≥ 0.80 within the review limit):
+  - recall 0.82 [0.69, 0.95] at 6.7% pilot review;
+  - AUC 0.89, or 0.85 without C5.
+- **It detects loud backgrounds, not music.** It picked one noise-floor rule in 4 of 5 folds.
+  - It misses quiet music: both C10 clips and 5 C5 clips.
+  - 106 of the 138 clips it sends to review aren't music: C6 26, C4 17, C7 12, C10 10, C8 8, and
+    25 pilot clips, 20 of which are labelled background noise.
+- **Decision.** Not a check. Loud backgrounds are covered by the noise band (A5). The outputs stay
+  as evidence (`round2_part3.json`).
+
+### A5. Noise as a descriptor
+
+Among the 678 speech clips, 97.9% are "All words clear" [96.4, 99.2] and 95.0% usable
+[92.5, 97.2].
+
+**Noise barely affects whether the words are clear; it lowers usability at the noisy end.**
+
+| Feature | AUC: not all clear | AUC: unusable | AUC: unusable, without who-is-speaking clips |
+|---|---|---|---|
+| Level SNR (low) | 0.63 [0.34, 0.84] | 0.66 [0.46, 0.80] | 0.59 |
+| Noise floor (high) | 0.57 | 0.63 [0.41, 0.78] | 0.53 |
+| WADA-SNR (low) | 0.58 | 0.64 | 0.56 |
+| Spectral flatness (high) | 0.69 | 0.75 [0.60, 0.89] | 0.75 |
+
+Flatness is the strongest, but it measures how noise-like the whole signal is rather than how much
+noise there is. It stays a reported feature.
+
+![Usable and all-words-clear rates by decile of level SNR and noise floor](images/noise-bands.png)
+
+By decile of level SNR (clean to noisy):
+
+| Level SNR (dB) | Clips (pilot) | All words clear | Usable [CI] | Usable, without who-is-speaking |
+|---|---|---|---|---|
+| 72–82 | 68 (57) | 1.00 | 0.96 [0.89, 1.00] | 0.97 |
+| 60–72 | 68 (55) | 0.99 | 0.97 | 0.97 |
+| 55–60 | 68 (41) | 0.97 | 0.97 | 0.99 |
+| 49–54 | 67 (37) | 0.99 | 0.96 | 0.98 |
+| 44–49 | 68 (41) | 0.99 | 0.99 | 0.99 |
+| 39–44 | 68 (47) | 1.00 | 0.99 | 0.99 |
+| 35–39 | 67 (38) | 0.97 | 0.97 | 0.98 |
+| 30–35 | 68 (34) | 0.97 | 0.96 [0.88, 1.00] | 0.98 |
+| 23–30 | 68 (18) | 0.97 | 0.88 [0.79, 0.96] | 0.95 |
+| 8–23 | 68 (7) | 0.96 | 0.87 [0.73, 0.97] | 0.94 |
+
+**Three bands** on level SNR, with noise-floor equivalents alongside. The two features agree on
+664 of 678 clips.
+
+- Noticeable starts where the noisiest run of SNR ventiles has usable below 0.95.
+- Beyond the validated range starts past the 20th noisiest labelled clip.
+
+| Band | Level SNR | Noise floor | Clips | All words clear | Usable | Labelled pilot clips |
+|---|---|---|---|---|---|---|
+| Clean | > 29.5 dB | < −44.0 dBFS | 542 | 0.98 [0.97, 0.99] | 0.97 [0.95, 0.98] | 350 |
+| Noticeable | 16.2–29.5 dB | −44.0 to −31.8 dBFS | 117 | 0.97 [0.91, 1.00] | 0.87 [0.77, 0.95] | 24 |
+| Beyond the validated range | < 16.2 dB | > −31.8 dBFS | 19 | 0.95 [0.85, 1.00] | 0.89 [0.72, 1.00] | 1 |
+
+- **Validated range:** level SNR 16.2–82 dB (noise floor −95 to −31.8 dBFS).
+- **Where noisy clips come from:** C6 (noisy surroundings) and C5 (music) are mostly noticeable or
+  beyond; C4 is split.
+- **What the bands mean.** Noticeable noise costs about 10 points of usability, or about 4 once
+  who-is-speaking clips are left out. It barely changes whether the words are clear. The band
+  describes the dataset; it doesn't decide anything.
+- **Real recordings.** The counts of eligible pilot and cohort01 clips per band (those tier 2 would
+  score, outside the labelled set) are still to be added: the droplet couldn't be reached when this
+  was written.
+
+### A6. Dropped
+
+| What | Why |
+|---|---|
+| Tier-1 signal check for no speech | the arrival check already rejects clear silence; the strict check added 1 clip |
+| Cut off | 3 examples; the best feature catches 1 of 3 at 10% pilot review |
+| Music | none of the 37 music clips with a speaker was judged unusable; the check found loud background, not music |
+| Radio/TV only | 3 staged examples; real cases come from verification |
+| Too quiet | C2 clips got no too-quiet votes, probably WhatsApp's gain control (B2) |
+
+### A7. The checks in the config
+
+`config/qc_checks.yaml`, written by `qc_checks_round2.py --part final`.
+
+- **How the final fit works.**
+  - Each model is chosen on all clips.
+  - Its calibration and cut-offs come from out-of-fold scores of that fixed model, refitted per
+    fold.
+  - The evaluation numbers stored with each check are the nested ones above.
+- **What the config holds per check:** tier, features, model, calibration, cut-offs (or
+  review-only), criteria and provenance.
+
+| Check | Model | Cut-offs |
+|---|---|---|
+| No speech (c) | signal: logistic on `vad_speech_ratio` (−) and `flatness` (+); ASR: `compression_ratio` low | flag if signal p ≥ 0.40 and compression ratio ≤ 0.875; pass if both below; review otherwise |
+| No speech, alternative (b) | `compression_ratio` low | flag if ≤ 0.684, pass if > 1.167, review in between |
+| Who is speaking | `spk_second_s` high | review if the second speaker has ≥ 1.07 s of speech, otherwise pass; never flags |
+| Unusable | any of the above | flag if any flags, review if any is in review |
+| Noise band | `level_snr_db` | clean > 29.5 dB, noticeable down to 16.2 dB, beyond the validated range below |
+
+**Scope.** The no-speech cut-offs were fitted on all clips, including the 35 the arrival check
+rejects. Tier 2 never sees those. On the clips it does see, flag precision will be slightly lower
+than the numbers above.
+
+### A8. What verification has to confirm
+
+1. **No speech.** Flag precision on real clips, and which of (b) and (c) real recordings favour:
+   phase 5 samples the clips where they disagree.
+2. **Who is speaking.** Whether a second voice in real pilot and cohort01 recordings makes a clip
+   unusable: phase 5 includes the real clips the speaker check sends to review.
+3. **Cut off and radio/TV.** Whether real cases exist: sample clips with high edge levels, and
+   include any real cases found.
+4. **Noise.** Whether the bands hold on real recordings, especially the noisiest real clips.
+
+**Limits of round 2.**
+- Problems are nearly all staged. Pilot clips contain 2 unusable clips and no no-speech clips, so
+  real precision is unmeasured.
+- Several results rest on 2–17 examples (cut off, radio/TV, who is speaking). Their intervals reach
+  from near 0.4 to 1.0.
+- The cut-offs are fitted and evaluated on the same 20 participants. The nested evaluation keeps
+  the held-out fold unseen, but phase 5 is the first independent test.
+
+## Part B: round 1
+
+Round 1 found the features and is kept as the record. Its rules (B7) are superseded by A7.
+
+### B1. Data
 
 - **Clips:** 735 clips from 20 participants, each labelled blind by three raters (two raters for
   five clips): 2,200 clean labels.
@@ -19,7 +279,7 @@ after it. All numbers are aggregates over the labelled dataset `qc-2026-11`.
   (both `unusable_speech`). So these results mostly describe staged conditions, and the pilot
   clips mainly show how often clean real recordings would be flagged by mistake.
 
-## 2. Targets
+### B2. Targets
 
 All targets are per clip, with 1 meaning a problem. "Unanimous" means all raters gave the same
 answer on that target.
@@ -49,7 +309,7 @@ Positives by condition:
 - `music`: C5 34, C6 3, C10 2.
 - `unusable_speech`: C10 15, C4 8, C6 3, C3 2, C8 2, C1 1, C7 1, pilot 2.
 
-## 3. Features
+### B3. Features
 
 - **Signal features** come from `src/audio/features.py`: the default set of 13 features plus
   `vad_speech_ratio` (Silero VAD 6.3, in the `analysis` extra). They are computed on the dataset WAVs, which are byte copies
@@ -75,7 +335,7 @@ Positives by condition:
 - **Duration** stays a candidate. Silence clips last 10–21 s, inside the range of sentences
   (5–40 s), and it was never chosen.
 
-## 4. Method
+### B4. Method
 
 `scripts/labelling/qc_feature_search.py`, seed 20261207.
 
@@ -109,11 +369,11 @@ Positives by condition:
 `no_speech` is the tier-1 check, so it uses signal and task features only. `no_speech_asr` is the
 same target with ASR features allowed, run for comparison.
 
-## 5. Results (out of fold)
+### B5. Results (out of fold)
 
 **Criteria.** "Flag precision" is the share of auto-flagged clips that are problems. "Pass miss" is
 the share of auto-passed clips that are problems. Both are provisional criteria. Every target ended
-with no review zone or almost none (section 6).
+with no review zone or almost none (B6).
 
 | Target | Mean fold AUC [95% CI] | Flag / review / pass | Flag precision [CI] (criterion) | Pass miss [CI] (criterion) | Recall | Meets criteria |
 |---|---|---|---|---|---|---|
@@ -132,7 +392,7 @@ Per-fold AUCs:
 - unusable_speech: 0.62, 0.66, 0.72, 0.90, 0.58
 - music: 0.95, 0.86, 0.85, 0.83, 0.99
 
-### By source and condition
+#### By source and condition
 
 **no_speech (signal):**
 
@@ -160,7 +420,7 @@ Per-fold AUCs:
 
 - **C5:** all 34 positives auto-passed.
 
-### Single features (out of fold, mean fold AUC [95% CI])
+#### Single features (out of fold, mean fold AUC [95% CI])
 
 | Target | Best single features |
 |---|---|
@@ -169,7 +429,7 @@ Per-fold AUCs:
 | unusable_speech | rolloff_hz 0.84 [0.71, 0.92]; avg_logprob 0.83 [0.74, 0.86]; flatness 0.79; word_count 0.70 |
 | music | noise_floor_dbfs 0.90 [0.86, 0.94]; active_ratio 0.89 [0.85, 0.93]; wada_snr_db 0.88; level_snr_db 0.87 |
 
-### Stability across folds
+#### Stability across folds
 
 | Target | Models chosen in the five folds |
 |---|---|
@@ -181,7 +441,7 @@ Per-fold AUCs:
 The music flag zone was empty in 3 of 5 folds: 0.80 precision couldn't be reached on the training
 clips.
 
-## 6. Findings
+### B6. Findings
 
 1. **no_speech is the only target with a usable signal check, and it still misses its flag
    criterion.**
@@ -210,7 +470,7 @@ clips.
    - no_speech (signal) and music use signal features only, so they could run in tier 1.
    - no_speech_asr and unusable_speech need ASR features, so they belong in tier 2.
 
-## 7. Final rules (fitted on all 735 clips)
+### B7. Round-1 rules (fitted on all 735 clips; superseded by A7)
 
 These are in `config/qc_checks.yaml`, with the coefficients, cut-offs, criteria, and the commit and
 seed that produced them.
@@ -229,9 +489,9 @@ On all 735 clips, in sample, the final rules flag:
 - unusable_speech: 46
 - music: 6
 
-The out-of-fold results in section 5 are the ones to trust.
+The out-of-fold results in B5 are the ones to trust.
 
-## 8. Limits
+### B8. Limits
 
 - **Few positives, nearly all staged.**
   - Acted conditions may be more extreme or more uniform than real problems.
@@ -246,10 +506,11 @@ The out-of-fold results in section 5 are the ones to trust.
 - **Recording processing.** WhatsApp's processing changes levels before we see them: it explains
   `too_quiet`, and it weakens every absolute level feature.
 
-## 9. Reproducing
+## Reproducing
 
 Private inputs (data/labelling/private/, never shared): the database export of pilot transcripts
-and sentence prompts, the staged prompts, and the Modal transcripts of the staged clips.
+and sentence prompts, the staged prompts, and the Modal transcripts of the staged clips. The
+speaker features need the pyannote models (accepted terms and a Hugging Face token).
 
 ```
 uv sync --extra analysis
@@ -260,10 +521,18 @@ uv run python -m scripts.labelling.qc_clip_features --dataset data/labelling/dat
     --key data/labelling/keys/qc-2026-11-key.csv \
     --db-export data/labelling/private/qc-2026-11-db-asr-prompts.csv \
     --staged-prompts data/labelling/private/qc-2026-11-db-staged-prompts.csv \
-    --modal data/labelling/private/qc-2026-11-asr-whisper_b.jsonl
+    --modal data/labelling/private/qc-2026-11-asr-whisper_b.jsonl --speakers
+# Round 1 (writes its own config; keep it out of config/qc_checks.yaml):
 uv run python -m scripts.labelling.qc_feature_search --dataset data/labelling/dataset/qc-2026-11 \
-    --config config/qc_checks.yaml
+    --config data/labelling/dataset/qc-2026-11/qc_checks_round1.yaml
+# Round 2, parts 1-4, then the config:
+for part in 1 2 3 4 final; do
+  uv run python -m scripts.labelling.qc_checks_round2 --dataset data/labelling/dataset/qc-2026-11 --part $part
+done
 ```
 
-Outputs in the dataset folder: `signal_features.csv`, `asr_features.csv`, `split.csv`, `oof.csv`
-and `search_results.json`.
+Outputs in the dataset folder:
+- round 1: `signal_features.csv`, `asr_features.csv`, `split.csv`, `oof.csv` and
+  `search_results.json`;
+- round 2: `speaker_features.csv`, `round2_part<N>.json` (aggregate numbers) and
+  `round2_part<N>_clips.csv` (clip-level zones, private).

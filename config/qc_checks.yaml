@@ -1,197 +1,371 @@
 # =========
 # QC CHECKS
 # =========
-# config/qc_checks.yaml: per target, the features, the rule or logistic model, the three
-# zones and the go/no-go criteria. Read by src/qc/checks.py. Written by
-# scripts/labelling/qc_feature_search.py from the QC calibration study; see
+# config/qc_checks.yaml: the QC checks from the calibration study (round 2). Read by
+# src/qc/checks.py; written by scripts/labelling/qc_checks_round2.py --part final; see
 # docs/studies/qc-calibration/feature-search-report.md. Measurement only: nothing in the bot,
 # the worker or the ASR batch uses it yet.
 #
-# Zones: flag if score >= flag_at, pass if score < pass_below, otherwise review (null = no such
-# zone). Rules score the feature itself, negated when direction is "low" (so their cut-offs are
-# negated too). Logistic models score a probability: z = intercept + sum(coef * (x - center) /
-# scale), missing inputs replaced by impute. Criteria are provisional and can be changed here.
-targets:
+# Scores: a rule scores its feature (negated when direction is "low"); a logistic model scores
+# z = intercept + sum(coef * (x - center) / scale), missing inputs replaced by impute. Either is
+# then calibrated to a probability, p = 1 / (1 + exp(-(intercept + coef * (raw - mean) / std))),
+# and the cut-offs are on that probability.
+# kind zones: flag if p >= flag_at, pass if p < pass_below, otherwise review (flag_at null =
+# review-only). kind agreement: flag if every component is at or above its cut-off, pass if
+# every one is below, otherwise review. Criteria are provisional and can be changed here.
+checks:
   no_speech:
     definition: speaker_majority is Nobody is speaking, Only background voices or Only music
-    status: main
-    tier: 1
-    features:
-    - vad_speech_ratio
-    - flatness
-    model:
-      type: logistic
-      features:
-      - vad_speech_ratio
-      - flatness
-      coef:
-      - -1.866234
-      - 1.995292
-      intercept: -4.440934
-      center:
-      - 0.699544
-      - 0.008148
-      scale:
-      - 0.224826
-      - 0.035093
-      impute:
-      - 0.748435
-      - 0.000995
-    zones:
-      flag_at: 0.340446
-      pass_below: 0.340446
+    status: working
+    tier: 2
+    kind: agreement
+    applies_to: 'clips accepted on arrival: the arrival check (config clip_checks) already rejects clear
+      silence, so there is no separate tier-1 signal check'
+    choice: (c) agreement of the signal and ASR checks, highest recall within the review limit
+    components:
+      signal:
+        features:
+        - vad_speech_ratio
+        - flatness
+        model:
+          type: logistic
+          features:
+          - vad_speech_ratio
+          - flatness
+          coef:
+          - -1.866234
+          - 1.995292
+          intercept: -4.440934
+          center:
+          - 0.699544
+          - 0.008148
+          scale:
+          - 0.224826
+          - 0.035093
+          impute:
+          - 0.748435
+          - 0.000995
+        calibration:
+          mean: 0.078228
+          std: 0.236349
+          coef: 1.940042
+          intercept: -4.082788
+        selection:
+          kind: pair
+          inner_auc:
+            rule: 0.956296
+            pair: 0.988873
+            l1: 0.996455
+          rule: simplest candidate within 0.02 AUC of the best
+      asr:
+        features:
+        - compression_ratio
+        model:
+          type: rule
+          feature: compression_ratio
+          direction: low
+          impute: 1.621795
+        calibration:
+          mean: -1.612758
+          std: 0.512711
+          coef: 5.596363
+          intercept: -7.995106
+        selection:
+          kind: rule
+          inner_auc:
+            rule: 0.980464
+            pair: 0.989805
+            l1: 0.991875
+          rule: simplest candidate within 0.02 AUC of the best
+    cutoffs:
+      signal: 0.403645
+      asr: 0.514002
     criteria:
       flag_precision: 0.95
-      pass_miss_rate: 0.05
-    selection:
-      kind: pair
-      inner_auc:
-        rule: 0.956296
-        pair: 0.988873
-        l1: 0.996455
-        gbm: 0.960591
-      gbm_top_features:
-      - vad_speech_ratio
-      - active_ratio
-      - flatness
-      - rolloff_hz
-      - speech_level_dbfs
-  no_speech_asr:
-    definition: as no_speech; signal and ASR features allowed (comparison)
-    status: exploratory
+      recall: 0.95
+      review_load: 0.1
+    criteria_met: false
+    evaluation:
+      n: 735
+      positives: 57
+      flag: 37
+      review: 39
+      pass: 659
+      flag_precision: 0.945946
+      recall: 0.877193
+      pilot_review_load: 0.045333
+      ci:
+        flag_precision:
+        - 0.863636
+        - 1.0
+        recall:
+        - 0.8
+        - 0.953515
+        pilot_review_load:
+        - 0.015424
+        - 0.079812
+      rater_split_clips:
+        pass: 19
+        flag: 11
+        review: 8
+    alternative:
+      choice: (b) one model on signal and ASR features together; kept scored so phase 5 can compare it
+        with (c) on clips where they disagree
+      kind: zones
+      features:
+      - compression_ratio
+      model:
+        type: rule
+        feature: compression_ratio
+        direction: low
+        impute: 1.621795
+      calibration:
+        mean: -1.612758
+        std: 0.512711
+        coef: 5.596363
+        intercept: -7.995106
+      selection:
+        kind: rule
+        inner_auc:
+          rule: 0.980464
+          pair: 0.99674
+          l1: 0.997826
+        rule: simplest candidate within 0.02 AUC of the best
+      zones:
+        flag_at: 0.89516
+        pass_below: 0.042002
+      recall_limited: true
+      evaluation:
+        n: 735
+        positives: 57
+        flag: 30
+        review: 71
+        pass: 634
+        flag_precision: 0.9
+        recall: 0.947368
+        pilot_review_load: 0.096
+        ci:
+          flag_precision:
+          - 0.809524
+          - 1.0
+          recall:
+          - 0.881356
+          - 1.0
+          pilot_review_load:
+          - 0.057488
+          - 0.133157
+          auc:
+          - 0.935784
+          - 0.996479
+        mean_fold_auc: 0.966695
+        rater_split_clips:
+          review: 17
+          pass: 11
+          flag: 10
+  speaker:
+    definition: 'who is speaking: n_competing_speech >= 2, or speaker_majority is Two or more main speakers
+      or Only speech from a radio, TV or phone'
+    status: working
     tier: 2
+    kind: zones
+    review_only: true
+    choice: review-only at the lower-load setting (recall target 0.50) so the combined unusable review
+      load stays within the limit; no cut-off reaches 0.95 precision
     features:
-    - compression_ratio
+    - spk_second_s
     model:
       type: rule
-      feature: compression_ratio
-      direction: low
-      impute: 1.621795
-    zones:
-      flag_at: -0.833761
-      pass_below: -0.833761
-    criteria:
-      flag_precision: 0.95
-      pass_miss_rate: 0.05
+      feature: spk_second_s
+      direction: high
+      impute: 0.0
+    calibration:
+      mean: 0.422173
+      std: 1.3602
+      coef: 0.543563
+      intercept: -4.031383
     selection:
       kind: rule
       inner_auc:
-        rule: 0.980464
-        pair: 0.99674
-        l1: 0.997826
-        gbm: 0.996817
-      gbm_top_features:
-      - word_count
-      - flatness
-      - words_per_second
-      - avg_logprob
-      - mean_dbfs
-  unusable_speech:
-    definition: usable_majority == 0, among clips with no_speech == 0 (includes unclear)
-    status: exploratory
-    tier: 2
-    features:
-    - rolloff_hz
-    - avg_logprob
-    - wada_snr_db
-    - word_count
-    - compression_ratio
-    model:
-      type: logistic
-      features:
-      - rolloff_hz
-      - avg_logprob
-      - wada_snr_db
-      - word_count
-      - compression_ratio
-      coef:
-      - 0.640696
-      - -0.703525
-      - -0.606077
-      - -0.398913
-      - -0.823452
-      intercept: -3.972998
-      center:
-      - 547.640118
-      - -0.068757
-      - 73.500136
-      - 38.702065
-      - 1.683757
-      scale:
-      - 303.605834
-      - 0.063432
-      - 34.823055
-      - 26.068206
-      - 0.465278
-      impute:
-      - 483.333333
-      - -0.058212
-      - 100.0
-      - 31.0
-      - 1.646667
+        rule: 0.895666
+        pair: 0.858307
+        l1: 0.839136
+      rule: simplest candidate within 0.02 AUC of the best
     zones:
-      flag_at: 0.583686
-      pass_below: 0.583686
+      flag_at: null
+      pass_below: 0.022492
     criteria:
-      flag_precision: 0.9
-      pass_miss_rate: 0.03
-    selection:
-      kind: l1
-      inner_auc:
-        rule: 0.800443
-        pair: 0.804028
-        l1: 0.844309
-        gbm: 0.883769
-      gbm_top_features:
-      - rolloff_hz
-      - vad_speech_ratio
-      - avg_logprob
-      - words_per_second
-      - clipped_ratio
-  music:
-    definition: n_background_music >= 2
-    status: exploratory
-    tier: 1
-    features:
-    - noise_floor_dbfs
-    model:
-      type: rule
+      recall: 0.5
+      review_load: 0.1
+    evaluation:
+      n: 735
+      positives: 17
+      flag: 0
+      review: 82
+      pass: 653
+      flag_precision: null
+      recall: 0.588235
+      pilot_review_load: 0.04
+      ci:
+        recall:
+        - 0.384615
+        - 1.0
+        pilot_review_load:
+        - 0.019735
+        - 0.06431
+        auc:
+        - 0.861594
+        - 0.941886
+      mean_fold_auc: 0.901858
+      rater_split_clips:
+        review: 25
+        pass: 19
+      by_component:
+        competing:
+          review: 7
+          pass: 5
+        two_plus:
+          review: 2
+        radio:
+          pass: 2
+          review: 1
+unusable:
+  definition: usable_majority == 0
+  checks:
+  - no_speech
+  - speaker
+  rule: flag if any check flags, review if any is in review, otherwise pass; clips rejected on arrival
+    count as flagged
+  evaluation:
+    all_clips:
+      n: 735
+      positives: 91
+      flag: 45
+      review: 100
+      pass: 590
+      flag_precision: 1.0
+      recall: 0.835165
+      pilot_review_load: 0.082667
+      ci:
+        flag_precision:
+        - 1.0
+        - 1.0
+        recall:
+        - 0.733317
+        - 0.932603
+        pilot_review_load:
+        - 0.04945
+        - 0.116096
+      rater_split_clips:
+        pass: 46
+        review: 19
+        flag: 2
+    speech_clips:
+      n: 678
+      positives: 34
+      flag: 2
+      review: 87
+      pass: 589
+      flag_precision: 1.0
+      recall: 0.588235
+      pilot_review_load: 0.082667
+      ci:
+        flag_precision:
+        - 1.0
+        - 1.0
+        recall:
+        - 0.391278
+        - 0.794137
+        pilot_review_load:
+        - 0.04945
+        - 0.116096
+    auto_passed_unusable_by_group:
+      C10: 6
+      C4: 4
+      pilot: 2
+      C6: 1
+      C7: 1
+      C1: 1
+descriptors:
+  noise_band:
+    feature: level_snr_db
+    direction: low
+    noticeable_at: 29.522353
+    beyond_at: 16.175806
+    bands: clean; noticeable (usable drops about 10 points, all words clear barely moves); beyond_validated
+      (noisier than the labelled clips can vouch for)
+    validated_range:
+    - 16.175806
+    - 82.031454
+    rule: 'noticeable: the noisiest run of ventiles with usable below 0.95; beyond_validated: past the
+      20th noisiest labelled speech clip'
+    alternative:
       feature: noise_floor_dbfs
       direction: high
-      impute: -61.370928
-    zones:
-      flag_at: -27.733548
-      pass_below: -27.733548
-    criteria:
-      flag_precision: 0.8
-      pass_miss_rate: 0.1
-    selection:
-      kind: rule
-      inner_auc:
-        rule: 0.905136
-        pair: 0.904251
-        l1: 0.898431
-        gbm: 0.865403
-      gbm_top_features:
-      - active_ratio
-      - wada_snr_db
-      - avg_logprob
-      - noise_floor_dbfs
-      - words_per_second
-combined_drop:
-  targets:
-  - no_speech
-  - unusable_speech
-  criteria:
-    flag_precision: 0.9
-    pass_miss_rate: 0.03
-  note: information only
+      noticeable_at: -44.04907
+      beyond_at: -31.831522
+    evaluation:
+      beyond_validated:
+        clips: 19
+        all_words_clear:
+          rate: 0.947368
+          ci:
+          - 0.85
+          - 1.0
+        usable:
+          rate: 0.894737
+          ci:
+          - 0.722024
+          - 1.0
+      clean:
+        clips: 542
+        all_words_clear:
+          rate: 0.983364
+          ci:
+          - 0.967923
+          - 0.994783
+        usable:
+          rate: 0.968635
+          ci:
+          - 0.951735
+          - 0.984158
+      noticeable:
+        clips: 117
+        all_words_clear:
+          rate: 0.965517
+          ci:
+          - 0.909996
+          - 1.0
+        usable:
+          rate: 0.871795
+          ci:
+          - 0.768502
+          - 0.954558
+    use: describes the dataset (and covers loud backgrounds such as music); not a check
+  speaker:
+    features:
+    - spk_second_s
+    - spk_dominant_share
+    - spk_count
+    - spk_overlap_s
+    use: reported per clip as descriptors as well as feeding the speaker check
+dropped:
+  no_speech_tier1_signal: the arrival check already rejects clear silence; the strict signal check added
+    1 clip beyond it
+  cut_off: 3 labelled examples; the best edge feature caught 1 of 3 at 10% pilot review load. Phase 5
+    samples clips with high edge levels to look for real cut-offs
+  music: 'raters tagged music in 39 clips and judged none with a main speaker unusable; the check found
+    loud background rather than music (one noise-floor rule; quiet music missed, noisy non-music clips
+    in review). Loud backgrounds are covered by the noise band. Evidence: round2_part3.json'
+  radio_tv_only: 3 staged examples (C10); no separate check, real cases come from verification
+  too_quiet: C2 (too quiet) clips got no too-quiet votes, probably because WhatsApp's gain control raises
+    quiet speech; nothing to calibrate
 provenance:
   dataset: qc-2026-11
   clips: 735
   folds: 5
   seed: 20261207
-  date: '2026-12-07'
-  git_commit: b6693222f7f7
-  script: scripts/labelling/qc_feature_search.py
+  bootstrap: 2000
+  date: '2026-12-08'
+  git_commit: 61f55fa51291
+  script: scripts/labelling/qc_checks_round2.py --part final
   report: docs/studies/qc-calibration/feature-search-report.md

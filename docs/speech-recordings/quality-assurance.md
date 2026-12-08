@@ -166,6 +166,145 @@ assignment.
   follow NaijaVoices. Unlike Common Voice's two crowd votes, one trained supervisor decides, as in
   NaijaVoices and WAXAL.
 
+## Calibrating automatic checks against human labels
+
+An automatic check is only trusted once it has been compared with what people hear. This section
+describes how checks are built, tested and switched on, what the first round found, and how a
+check's measured accuracy feeds the tier-2 levels and the final label. It was first applied in
+December 2026, with the QC calibration study (`docs/studies/qc-calibration/`) as the labelled data;
+the detailed results are in the study's feature-search report.
+
+### Labelled data
+
+- **Staged clips** (360, conditions C1–C10: quiet, distant, background voices, music, noise,
+  silence and so on) teach what bad audio sounds like: problems that are rare in ordinary recordings
+  appear in known numbers.
+- **Ordinary pilot clips** (375) show how the checks treat real recordings, above all how often
+  they wrongly flag clean ones. Almost none of them are problem clips (2 of 375 unusable), so the
+  labelled data cannot measure how well a check catches *real* problems; that is measured in
+  verification (below).
+- Every clip was labelled blind by three raters (labelling methodology in the study). Labels are
+  combined by majority. **Rater agreement** (Fleiss' κ, agreement beyond chance; above 0.6 is
+  substantial) decides which labels can serve as targets:
+
+  | Label | κ |
+  |---|---|
+  | All words clear (transcribability) | 0.84 |
+  | No speech | 0.77 |
+  | Usable (derived) | 0.74 |
+  | Background music | 0.71 |
+  | Too quiet | 0.69 (but given almost only to silent clips) |
+  | Competing speech, background voices, echo, wind, far from phone | 0.33–0.42 |
+  | Background noise | 0.21 |
+  | Cut off, distortion, muffled, handling noise | about 0 |
+
+- **Ambiguous clips** are those where the raters split (2–1). They are not a separate label but are
+  derived from each rater's answers, and are used to check that a check's review zone catches them.
+
+### Targets and decisions (December 2026)
+
+A target is one yes/no problem a check tries to detect. Targets are kept as separate raw labels;
+how each is used (feedback, review, exclusion) is decided separately.
+
+| Target | Decision | Basis |
+|---|---|---|
+| **No speech** | **Kept: main check, tier 2** (arrival check stays tier 1) | The existing arrival check already catches complete silence with no false rejections (precision 1.00, recall 0.61). What it misses is mostly silence with background speech (C10). In tier 2, signal features (learned voice activity, spectral flatness) and ASR features (Whisper's compression ratio: on silence or noise Whisper invents repetitive text rather than leaving the transcript empty) together reach AUC about 0.97. Working choice: an **agreement rule** between the signal and ASR checks (both flag → flag, both pass → pass, otherwise review); a combined model is kept as the alternative, and verification decides between them. A separate signal-only tier-1 check added almost nothing and is not used. |
+| **Unusable** | **Kept, built from components** | As one check it failed (AUC 0.70). Among clips with speech, unusable clips are mostly about **who is speaking** (competing speech, radio/TV only, two speakers), plus ambiguous clips and a few cut-off clips; noise almost never made a clip unusable. Combined rule: unusable if any component flags, review if any is in review. Automatic flags come only from no speech; unusable clips with speech remain largely a human-review job. |
+| ↳ Speaker check (competing or multiple speakers) | **Kept: review-only** | Speaker-diarisation features (pyannote: speakers detected, second speaker's speech time, dominant speaker's share, overlap) separate these clips well (AUC about 0.90) but cannot flag at 0.95 precision. Run at a light setting (about 5% of real clips to review). Verification decides whether a second voice in real recordings makes a clip unusable; if not, it becomes a descriptor. Radio/TV-only clips are not detected by it and get no separate check. |
+| ↳ Cut off | **Dropped** | No usable signal (best feature not distinguishable from chance) and only 3 examples. Verification looks for real cut-off clips. |
+| ↳ Unclear speech | **Folded into unusable** | Almost all its positives were silence clips. |
+| **Background music** | **Kept: review-only** | Ranks well (AUC 0.89) and has the best rater agreement of any audio problem, but cannot be told apart from other background sound reliably enough to flag automatically. |
+| **Noise** | **Kept as a descriptor, not a reason for unusable** | 196 clips were tagged noisy by raters but only 3 judged unusable, and raters disagreed on the noise tag. Noise bands (clean / noticeable / beyond the validated range) are set from the *measured* noise level against the answers raters agreed on (clarity, usable). Clips noisier than any clip raters judged go to review. Verification oversamples the noisiest real clips to find where noise really breaks usability. |
+| **Too quiet** | **Dropped** | Staged quiet clips (C2) received no too-quiet votes and were as loud as normal clips, consistent with WhatsApp's automatic gain control. |
+| Echo, wind, far from phone, handling noise, muffled, distortion | **Not used as targets** | Low rater agreement and rarely a cause of unusable clips; at most descriptive. |
+
+### How a check is measured
+
+Each check gives every clip a score (one feature, or a small model's probability), and cut-offs turn
+the score into a zone: **auto-flag**, **review** (a person listens) or **auto-pass**. A
+**review-only** check has no auto-flag zone. Two numbers describe a check, each measured over many
+labelled clips:
+
+- **Flag precision:** of the clips the check flags, the share that really have the problem. Low
+  precision means good audio is dropped or contributors are asked to re-record for nothing.
+- **Recall:** of the clips that really have the problem, the share the check does not auto-pass
+  (flagged or sent to review). Low recall lets bad audio into the training data.
+
+The **pass miss rate** (share of passed clips that have the problem) is reported but not used as a
+criterion: when problems are rare it is low even for a check that catches nothing. These are
+evaluation measures: they decide the cut-offs and whether a check is switched on, but play no part
+in scoring a clip once the check is live.
+
+Criteria (provisional, set by the cost of each kind of mistake):
+
+| Check | Flag precision (≥) | Recall (≥) |
+|---|---|---|
+| No speech | 0.95 | 0.95 |
+| Speaker check | review-only | as high as the review-load limit allows |
+| Background music | review-only | 0.80 |
+
+The **review zone** may hold at most about 10% of ordinary recordings, so that review stays
+affordable. When several checks are combined, misses are driven by the problems no check targets
+well and false flags add up, so the combined decision is measured as a check of its own.
+
+### Process
+
+1. **Features.** Signal features from the audio (`src/audio/features.py`: noise floor, speech level,
+   level SNR, active ratios, spectral balance and flatness, clipping; `src/audio/vad.py`: learned
+   voice activity; `src/audio/speakers.py`: speaker diarisation) and ASR features from the tier-2
+   transcript (word count, words per second, average log-probability, compression ratio; CER for
+   read sentences). Task type may be used as "sentence or not"; staged-only details (the silence
+   task, the study's fixed prompts) may not.
+2. **Learning and internal testing.** Cross-validation grouped by participant (5 folds), so every
+   labelled clip is scored by a check that never heard its speaker, with features and cut-offs
+   chosen inside each fold. Cut-offs are fitted on all clips (not only those raters agreed on), so
+   ambiguous clips shape the review zone. Simple rules are preferred (at most five features; a
+   transparent rule when a model is barely better). Results carry bootstrap confidence intervals.
+3. **Verification on new recordings.** Recent pilot and cohort01 recordings that are not in the
+   labelled set are scored, and about 300 are labelled blind by one verifier in Label Studio, with
+   the same form as the study:
+   - mostly flagged and borderline clips per check (real problems are rare, so this is where
+     precision is decided), including clips where the no-speech options disagree, clips the speaker
+     check sends to review, the noisiest real clips and clips with sound at the very edges (to look
+     for real cut-offs);
+   - a random sample of about 60 passed clips, to confirm that few problems slip through;
+   - 30 hidden labelled clips, to check the verifier's consistency, and a second listener on the
+     flagged clips;
+   - a sampling table with each clip's inclusion probability, so results can be weighted back to
+     all recordings.
+4. **Decision.** A check that meets its criteria on the verification sample runs in **shadow mode**
+   (decisions logged, not acted on) for about a week with a short listening check, then is switched
+   on. Otherwise it stays in shadow mode with adjusted cut-offs, or is dropped.
+5. **Monitoring.** About monthly, a small sample of flagged and passed clips is listened to, to catch
+   drift (new phones, changes in WhatsApp's audio processing); cut-offs are re-tuned when needed.
+
+Each check's features, cut-offs, criteria and provenance (data, seeds, date, git commit) are kept in
+`config/qc_checks.yaml`; changing a cut-off is a re-score, not a code change.
+
+### From checks to tier-2 levels, final labels and datasets
+
+- **Where checks run:** the arrival check (tier 1) keeps rejecting clear silence on arrival, with a
+  retake; the calibrated checks run in tier 2 after ASR. Tier 2 still never rejects on its own.
+- **Tier-2 levels (proposed, after verification):** auto-flag maps to level 1, review to level 2 and
+  auto-pass to level 4, combined by the existing weakest-link rule, so the final-label rules need no
+  change. This extends tier 2 from read sentences to spontaneous speech.
+- **Silver for spontaneous speech:** spontaneous clips stay Silver after tier 1 (decision
+  2026-11-11) until a verified tier-2 check covers them; the no-speech check is the first.
+- **Dropping happens at export:** clips are left out of a dataset by rules and thresholds in the
+  export config, not deleted or relabelled in the database, so drops are reversible and each dataset
+  records the config it was built with.
+- **Quality profile:** each verified check's flag precision and recall, and the estimated share of
+  problems among Silver clips, are reported with the dataset (dataset card) and updated by
+  monitoring. Together with supervisors' spot checks, this is how the trustworthiness of Silver is
+  measured.
+
+### Status (2026-12-08)
+
+- Done: labelled dataset; feature search for no speech and for the unusable components (speaker
+  check, cut-off).
+- In progress: background music (review-only) and noise bands; then the verification round.
+- Nothing is connected to production yet.
+
 ## Planned checks
 
 - **Daily batch job (CPU):** speech/noise detection with a stronger voice activity model (e.g.

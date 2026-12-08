@@ -9,9 +9,13 @@ from src.qc.checks import (
     FLAG,
     PASS,
     REVIEW,
+    agreement_zone,
+    any_of,
     asr_features,
+    calibrate,
     evaluate,
     load_checks,
+    noise_band,
     score,
     zone,
 )
@@ -61,30 +65,102 @@ def test_missing_cut_offs_and_scores_mean_review():
     assert zone(None, {"flag_at": 0.8, "pass_below": 0.2}) == REVIEW
 
 
-def test_evaluate_combined_drop():
-    checks = {
-        "targets": {
-            "no_speech": {"model": RULE_LOW, "zones": {"flag_at": -0.05, "pass_below": -0.3}},
-            "unusable_speech": {"model": {"type": "rule", "feature": "cer", "direction": "high", "impute": 0.1},
-                                "zones": {"flag_at": 0.8, "pass_below": 0.3}},
+def test_review_only_check_never_flags():
+    assert zone(10.0, {"flag_at": None, "pass_below": 0.2}) == REVIEW
+    assert zone(0.1, {"flag_at": None, "pass_below": 0.2}) == PASS
+
+
+# ===========
+# CALIBRATION
+# ===========
+def test_calibration_maps_the_raw_score_to_a_probability():
+    cal = {"mean": 1.0, "std": 2.0, "coef": 3.0, "intercept": -1.0}
+    assert calibrate(1.0, cal) == pytest.approx(1 / (1 + math.exp(1.0)))
+    assert score({"vad_speech_ratio": 0.1}, RULE_LOW, cal) == pytest.approx(calibrate(-0.1, cal))
+    assert calibrate(0.3, None) == 0.3
+
+
+# =========
+# AGREEMENT
+# =========
+@pytest.mark.parametrize(("a", "b", "expected"), [
+    (0.9, 0.9, FLAG), (0.9, 0.1, REVIEW), (0.1, 0.9, REVIEW), (0.1, 0.1, PASS), (0.5, 0.5, FLAG), (None, 0.9, REVIEW),
+])
+def test_agreement_zone(a, b, expected):
+    assert agreement_zone({"signal": a, "asr": b}, {"signal": 0.5, "asr": 0.5}) == expected
+
+
+def test_any_of():
+    assert any_of([PASS, REVIEW, FLAG]) == FLAG
+    assert any_of([PASS, REVIEW]) == REVIEW
+    assert any_of([PASS, PASS]) == PASS
+
+
+# ==========
+# NOISE BAND
+# ==========
+SNR_BAND = {"feature": "level_snr_db", "direction": "low", "noticeable_at": 29.5, "beyond_at": 16.2}
+
+
+@pytest.mark.parametrize(("snr", "expected"), [
+    (60.0, "clean"), (29.6, "clean"), (29.5, "noticeable"), (16.2, "noticeable"), (16.1, "beyond_validated"), (None, None),
+])
+def test_noise_band_low_direction(snr, expected):
+    assert noise_band({"level_snr_db": snr}, SNR_BAND) == expected
+
+
+def test_noise_band_high_direction():
+    floor = {"feature": "noise_floor_dbfs", "direction": "high", "noticeable_at": -44.0, "beyond_at": -31.8}
+    assert noise_band({"noise_floor_dbfs": -70.0}, floor) == "clean"
+    assert noise_band({"noise_floor_dbfs": -40.0}, floor) == "noticeable"
+    assert noise_band({"noise_floor_dbfs": -25.0}, floor) == "beyond_validated"
+
+
+# ========
+# EVALUATE
+# ========
+def test_evaluate_checks_alternative_unusable_and_band():
+    config = {
+        "checks": {
+            "no_speech": {
+                "kind": "agreement",
+                "components": {"signal": {"model": RULE_LOW}, "asr": {"model": {
+                    "type": "rule", "feature": "compression_ratio", "direction": "low", "impute": 1.6}}},
+                "cutoffs": {"signal": -0.3, "asr": -1.0},
+                "alternative": {"kind": "zones", "model": RULE_LOW, "zones": {"flag_at": -0.05, "pass_below": -0.3}},
+            },
+            "speaker": {"kind": "zones", "model": {"type": "rule", "feature": "spk_second_s", "direction": "high",
+                                                   "impute": 0.0}, "zones": {"flag_at": None, "pass_below": 1.0}},
         },
-        "combined_drop": {"targets": ["no_speech", "unusable_speech"]},
+        "unusable": {"checks": ["no_speech", "speaker"]},
+        "descriptors": {"noise_band": SNR_BAND},
     }
-    silent = evaluate({"vad_speech_ratio": 0.0, "cer": 0.1}, checks)
-    assert silent["no_speech"]["zone"] == FLAG and silent["combined_drop"]["zone"] == FLAG
-    good = evaluate({"vad_speech_ratio": 0.9, "cer": 0.1}, checks)
-    assert good["combined_drop"]["zone"] == PASS
-    unsure = evaluate({"vad_speech_ratio": 0.9, "cer": 0.5}, checks)
-    assert unsure["combined_drop"]["zone"] == REVIEW
-    assert unsure["combined_drop"]["score"] == 0.5
+    silent = evaluate({"vad_speech_ratio": 0.0, "compression_ratio": 0.5, "level_snr_db": 10.0}, config)
+    assert silent["no_speech"]["zone"] == FLAG and silent["no_speech_alternative"]["zone"] == FLAG
+    assert silent["unusable"]["zone"] == FLAG and silent["noise_band"] == "beyond_validated"
+    two_voices = evaluate({"vad_speech_ratio": 0.9, "compression_ratio": 1.8, "spk_second_s": 3.0}, config)
+    assert two_voices["no_speech"]["zone"] == PASS and two_voices["speaker"]["zone"] == REVIEW
+    assert two_voices["unusable"]["zone"] == REVIEW and two_voices["noise_band"] is None
+    good = evaluate({"vad_speech_ratio": 0.9, "compression_ratio": 1.8, "level_snr_db": 50.0}, config)
+    assert good["unusable"]["zone"] == PASS and good["noise_band"] == "clean"
+
+
+def test_unknown_check_kind():
+    with pytest.raises(ValueError):
+        evaluate({}, {"checks": {"x": {"kind": "vote"}}})
 
 
 def test_shipped_config_loads_and_scores():
-    checks = load_checks(DEFAULT_PATH)
-    features = {name: 0.5 for t in checks["targets"].values() for name in t["features"]}
-    result = evaluate(features, checks)
-    assert set(result) == set(checks["targets"]) | {"combined_drop"}
-    assert all(r["zone"] in (FLAG, REVIEW, PASS) for r in result.values())
+    config = load_checks(DEFAULT_PATH)
+    names = set()
+    for check in config["checks"].values():
+        for part in [check, *check.get("components", {}).values(), check.get("alternative") or {}]:
+            names.update(part.get("features", []))
+    result = evaluate({name: 0.5 for name in names} | {"level_snr_db": 40.0}, config)
+    assert {"no_speech", "no_speech_alternative", "speaker", "unusable", "noise_band"} <= set(result)
+    assert all(result[k]["zone"] in (FLAG, REVIEW, PASS) for k in ("no_speech", "speaker", "unusable"))
+    assert config["checks"]["speaker"]["zones"]["flag_at"] is None
+    assert "music" in config["dropped"]
 
 
 # ============

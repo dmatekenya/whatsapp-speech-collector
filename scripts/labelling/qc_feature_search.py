@@ -38,7 +38,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
-from src.qc.checks import FLAG, PASS, REVIEW, evaluate
+from src.qc.checks import FLAG, PASS, REVIEW, score, zone
 
 # ========
 # SETTINGS
@@ -346,6 +346,21 @@ def checks_config(fits: dict) -> dict:
             "combined_drop": {"targets": ["no_speech", "unusable_speech"]}}
 
 
+def evaluate(features: dict, config: dict) -> dict:
+    """Score and zone per round-1 target, plus the combined drop (information only): flag if any
+    of its targets is flagged, pass if all pass, review otherwise; its score the highest."""
+    out = {}
+    for t, target in config["targets"].items():
+        s = score(features, target["model"])
+        out[t] = {"score": s, "zone": zone(s, target["zones"])}
+    parts = [out[t] for t in config["combined_drop"]["targets"]]
+    zones = {p["zone"] for p in parts}
+    scores = [p["score"] for p in parts if p["score"] is not None]
+    out["combined_drop"] = {"score": max(scores) if scores else None,
+                            "zone": FLAG if FLAG in zones else PASS if zones == {PASS} else REVIEW}
+    return out
+
+
 # ==========
 # EVALUATION
 # ==========
@@ -454,7 +469,8 @@ def _clean(o):
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--config", type=Path, default=Path("config/qc_checks.yaml"))
+    # Round 1 wrote config/qc_checks.yaml; round 2 (qc_checks_round2.py --part final) now does.
+    p.add_argument("--config", type=Path, required=True)
     p.add_argument("--seed", type=int, default=SEED)
     args = p.parse_args(argv)
 

@@ -23,14 +23,17 @@ private, stays in data/) into the dataset folder.
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 from sklearn.linear_model import LogisticRegression
 
 from scripts.labelling.qc_feature_search import (
     ASR,
+    MAX_AUC_GAP,
     MIN_FLAGGED,
     NO_SPEECH,
     RATERS,
@@ -39,12 +42,15 @@ from scripts.labelling.qc_feature_search import (
     _auc,
     _clean,
     choose,
+    fit_logistic,
+    fit_rule,
+    git_commit,
     load,
     make_folds,
     score_frame,
 )
 from src.audio.levels import measure, read_wav
-from src.qc.checks import FLAG, PASS, REVIEW
+from src.qc.checks import FLAG, PASS, REVIEW, evaluate
 from src.tasks.config import load_collection_config
 
 # ========
@@ -794,19 +800,197 @@ def part4(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
     return res
 
 
+# =====
+# FINAL
+# =====
+# The checks as decided after Parts 1-4, fitted on all clips and written to config/qc_checks.yaml.
+# Each model is chosen on all clips; its calibration and cut-offs come from out-of-fold scores
+# of that fixed model (refitted per fold), so the cut-offs sit on the scale they were fitted on.
+# The evaluation numbers stored with each check are the nested ones from Parts 1-4.
+CONFIG_HEADER = """\
+# config/qc_checks.yaml: the QC checks from the calibration study (round 2). Read by
+# src/qc/checks.py; written by scripts/labelling/qc_checks_round2.py --part final; see
+# docs/studies/qc-calibration/feature-search-report.md. Measurement only: nothing in the bot,
+# the worker or the ASR batch uses it yet.
+#
+# Scores: a rule scores its feature (negated when direction is "low"); a logistic model scores
+# z = intercept + sum(coef * (x - center) / scale), missing inputs replaced by impute. Either is
+# then calibrated to a probability, p = 1 / (1 + exp(-(intercept + coef * (raw - mean) / std))),
+# and the cut-offs are on that probability.
+# kind zones: flag if p >= flag_at, pass if p < pass_below, otherwise review (flag_at null =
+# review-only). kind agreement: flag if every component is at or above its cut-off, pass if
+# every one is below, otherwise review. Criteria are provisional and can be changed here.
+"""
+
+
+def refit(train: pd.DataFrame, y: np.ndarray, model: dict) -> dict:
+    if model["type"] == "rule":
+        return fit_rule(train, y, model["feature"])
+    return fit_logistic(train, y, model["features"])
+
+
+def final_component(d: pd.DataFrame, target: str, features: list[str], seed: int) -> tuple[dict, np.ndarray]:
+    y = d[target].astype(int).to_numpy()
+    choice = choose(d[features], y, d.participant_id, features, seed, benchmark=False)
+    raw = np.full(len(d), np.nan)
+    for f in sorted(d.fold.unique()):
+        tr, te = (d.fold != f).to_numpy(), (d.fold == f).to_numpy()
+        raw[te] = score_frame(refit(d[tr], y[tr], choice.model), d[te])
+    cal = platt(raw, y)
+    model = choice.model
+    used = [model["feature"]] if model["type"] == "rule" else model["features"]
+    comp = {"features": used, "model": model, "calibration": cal,
+            "selection": {"kind": choice.kind, "inner_auc": choice.auc,
+                          "rule": f"simplest candidate within {MAX_AUC_GAP} AUC of the best"}}
+    return comp, calibrated(raw, cal)
+
+
+def _evaluation(block: dict, ambiguous: bool = True) -> dict:
+    a = block["all"]
+    out = {k: a[k] for k in ("n", "positives", "flag", "review", "pass", "flag_precision", "recall",
+                             "pilot_review_load")}
+    out["ci"] = {k: v for k, v in block["ci"].items() if v is not None}
+    if block.get("mean_auc") is not None:
+        out["mean_fold_auc"] = block["mean_auc"]
+    if ambiguous and block.get("ambiguous"):
+        out["rater_split_clips"] = block["ambiguous"]["zones"]
+    return out
+
+
+def final(d: pd.DataFrame, dataset: Path, seed: int, config_path: Path) -> dict:
+    p1, p2, p3, p4 = (json.loads((dataset / f"round2_part{i}.json").read_text()) for i in (1, 2, 3, 4))
+    who = pd.read_csv(dataset / "round2_part2_clips.csv")[["clip", "who"]]
+    d = d.merge(who, on="clip", how="left")
+    pilot = (d.source == "pilot").to_numpy()
+    y_ns, y_who = d.no_speech.to_numpy().astype(int), d.who.to_numpy().astype(int)
+
+    sig, s_sig = final_component(d, "no_speech", SIGNAL + TASK, seed)
+    asr, s_asr = final_component(d, "no_speech", ASR + TASK, seed)
+    comb, s_comb = final_component(d, "no_speech", SIGNAL + ASR + TASK, seed)
+    spk, s_spk = final_component(d, "who", SPEAKERS, seed)
+    ag = fit_agreement(s_sig, s_asr, y_ns, pilot, TIER2["flag_precision"], TIER2["recall"],
+                       TIER2["review_load"], "max_recall")
+    comb_z = fit_three(s_comb, y_ns, pilot, TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"])
+    spk_z = fit_three(s_spk, y_who, pilot, TIER2["flag_precision"], SPEAKER_RECALL, TIER2["review_load"])
+
+    no_speech_def = "speaker_majority is Nobody is speaking, Only background voices or Only music"
+    config = {"checks": {
+        "no_speech": {
+            "definition": no_speech_def, "status": "working", "tier": 2, "kind": "agreement",
+            "applies_to": "clips accepted on arrival: the arrival check (config clip_checks) already "
+                          "rejects clear silence, so there is no separate tier-1 signal check",
+            "choice": "(c) agreement of the signal and ASR checks, highest recall within the review limit",
+            "components": {"signal": sig, "asr": asr},
+            "cutoffs": {"signal": ag["a_at"], "asr": ag["b_at"]},
+            "criteria": TIER2, "criteria_met": bool(ag["criteria_met"]),
+            "evaluation": _evaluation(p1["tier2_agreement_max_recall"]),
+            "alternative": {
+                "choice": "(b) one model on signal and ASR features together; kept scored so phase 5 "
+                          "can compare it with (c) on clips where they disagree",
+                "kind": "zones", **comb, "zones": {k: comb_z[k] for k in ("flag_at", "pass_below")},
+                "recall_limited": bool(comb_z["recall_limited"]),
+                "evaluation": _evaluation(p1["tier2_combined"])},
+        },
+        "speaker": {
+            "definition": "who is speaking: n_competing_speech >= 2, or speaker_majority is Two or more "
+                          "main speakers or Only speech from a radio, TV or phone",
+            "status": "working", "tier": 2, "kind": "zones", "review_only": True,
+            "choice": "review-only at the lower-load setting (recall target 0.50) so the combined "
+                      "unusable review load stays within the limit; no cut-off reaches 0.95 precision",
+            **spk, "zones": {"flag_at": None, "pass_below": spk_z["pass_below"]},
+            "criteria": {"recall": SPEAKER_RECALL, "review_load": TIER2["review_load"]},
+            "evaluation": {**_evaluation(p2["speaker_check_low"]),
+                           "by_component": p2["speaker_check_low"]["by_component"]},
+        }},
+        "unusable": {
+            "definition": "usable_majority == 0",
+            "checks": ["no_speech", "speaker"],
+            "rule": "flag if any check flags, review if any is in review, otherwise pass; clips "
+                    "rejected on arrival count as flagged",
+            "evaluation": {"all_clips": _evaluation(p2["combined_decided"]["all"]),
+                           "speech_clips": _evaluation(p2["combined_decided"]["speech_only"], False),
+                           "auto_passed_unusable_by_group": p2["combined_decided"]["none_catches_by_group"]},
+        },
+        "descriptors": {
+            "noise_band": {
+                "feature": BAND_FEATURE, "direction": NOISE[BAND_FEATURE],
+                "noticeable_at": p4["edges"][BAND_FEATURE]["noticeable_at"],
+                "beyond_at": p4["edges"][BAND_FEATURE]["beyond_at"],
+                "bands": "clean; noticeable (usable drops about 10 points, all words clear barely "
+                         "moves); beyond_validated (noisier than the labelled clips can vouch for)",
+                "validated_range": [p4["edges"][BAND_FEATURE]["beyond_at"], p4["labelled_range"][BAND_FEATURE][1]],
+                "rule": f"noticeable: the noisiest run of ventiles with usable below {BAND_USABLE}; "
+                        f"beyond_validated: past the {MIN_EVIDENCE}th noisiest labelled speech clip",
+                "alternative": {"feature": "noise_floor_dbfs", "direction": "high",
+                                "noticeable_at": p4["edges"]["noise_floor_dbfs"]["noticeable_at"],
+                                "beyond_at": p4["edges"]["noise_floor_dbfs"]["beyond_at"]},
+                "evaluation": {b: {"clips": v["n"], "all_words_clear": v["clear"], "usable": v["usable"]}
+                               for b, v in p4["bands"][BAND_FEATURE]["rates"].items()},
+                "use": "describes the dataset (and covers loud backgrounds such as music); not a check",
+            },
+            "speaker": {"features": ["spk_second_s", "spk_dominant_share", "spk_count", "spk_overlap_s"],
+                        "use": "reported per clip as descriptors as well as feeding the speaker check"},
+        },
+        "dropped": {
+            "no_speech_tier1_signal": "the arrival check already rejects clear silence; the strict "
+                                      "signal check added 1 clip beyond it",
+            "cut_off": "3 labelled examples; the best edge feature caught 1 of 3 at 10% pilot review "
+                       "load. Phase 5 samples clips with high edge levels to look for real cut-offs",
+            "music": f"raters tagged music in {p3['counts']['positives']} clips and judged none with a main "
+                     "speaker unusable; the check found loud background rather than music (one noise-"
+                     "floor rule; quiet music missed, noisy non-music clips in review). Loud backgrounds "
+                     "are covered by the noise band. Evidence: round2_part3.json",
+            "radio_tv_only": "3 staged examples (C10); no separate check, real cases come from verification",
+            "too_quiet": "C2 (too quiet) clips got no too-quiet votes, probably because WhatsApp's gain "
+                         "control raises quiet speech; nothing to calibrate",
+        },
+        "provenance": {"dataset": dataset.name, "clips": len(d), "folds": N_FOLDS, "seed": seed,
+                       "bootstrap": N_BOOT, "date": date.today().isoformat(), "git_commit": git_commit(),
+                       "script": "scripts/labelling/qc_checks_round2.py --part final",
+                       "report": "docs/studies/qc-calibration/feature-search-report.md"},
+    }
+    config = _clean(config)
+
+    # The config, read back through src/qc/checks.py, must score the clips as fitted here.
+    rows = d.to_dict("records")
+    res = [evaluate(r, config) for r in rows]
+    for name, comp in config["checks"]["no_speech"]["components"].items():
+        mine = calibrated(score_frame(comp["model"], d), comp["calibration"])
+        theirs = np.array([r["no_speech"]["scores"][name] for r in res], dtype=float)
+        assert np.allclose(mine, theirs), name
+    title = "QC CHECKS"
+    config_path.write_text(f"# {'=' * len(title)}\n# {title}\n# {'=' * len(title)}\n" + CONFIG_HEADER
+                           + yaml.safe_dump(config, sort_keys=False, width=100))
+    zones = pd.DataFrame({k: [r[k]["zone"] if isinstance(r[k], dict) else r[k] for r in res]
+                          for k in ("no_speech", "no_speech_alternative", "speaker", "unusable", "noise_band")})
+    zones.insert(0, "clip", d["clip"].to_numpy())
+    zones.insert(1, "source", d.source.to_numpy())
+    zones.to_csv(dataset / "round2_final_clips.csv", index=False)
+    return {"final_fit_zones_all_clips_in_sample": {k: zones[k].value_counts().to_dict() for k in zones.columns[2:]},
+            "cutoffs": {"agreement": ag, "combined": comb_z, "speaker": spk_z},
+            "components": {k: {"kind": v["selection"]["kind"], "features": v["features"]}
+                           for k, v in {"signal": sig, "asr": asr, "combined": comb, "speaker": spk}.items()}}
+
+
 # ===
 # RUN
 # ===
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--part", type=int, choices=[1, 2, 3, 4], required=True)
+    p.add_argument("--part", choices=["1", "2", "3", "4", "final"], required=True)
+    p.add_argument("--config", type=Path, default=Path("config/qc_checks.yaml"), help="written by --part final")
     p.add_argument("--seed", type=int, default=SEED)
     args = p.parse_args(argv)
     d = load_data(args.dataset, args.seed)
-    res = {1: part1, 2: part2, 3: part3, 4: part4}[args.part](d, args.dataset, args.seed)
-    (args.dataset / f"round2_part{args.part}.json").write_text(json.dumps(_clean(res), indent=1, default=str))
-    print(f"wrote {args.dataset / f'round2_part{args.part}.json'}")
+    if args.part == "final":
+        res = final(d, args.dataset, args.seed, args.config)
+        print(f"wrote {args.config}")
+    else:
+        res = {"1": part1, "2": part2, "3": part3, "4": part4}[args.part](d, args.dataset, args.seed)
+    out = args.dataset / f"round2_part{args.part}.json"
+    out.write_text(json.dumps(_clean(res), indent=1, default=str))
+    print(f"wrote {out}")
     return 0
 
 

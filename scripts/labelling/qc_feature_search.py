@@ -200,8 +200,11 @@ class Choice:
     singles: dict        # single-feature AUC (training rows, direction-free: max(AUC, 1-AUC))
 
 
-def choose(X: pd.DataFrame, y: np.ndarray, groups: pd.Series, features: list[str], seed: int) -> Choice:
-    """Pick the simplest deployable model within MAX_AUC_GAP of the best, by inner grouped CV."""
+def choose(X: pd.DataFrame, y: np.ndarray, groups: pd.Series, features: list[str], seed: int,
+           benchmark: bool = True) -> Choice:
+    """Pick the simplest deployable model within MAX_AUC_GAP of the best, by inner grouped CV.
+
+    benchmark=False skips the GBM (slow; used only as a yardstick), e.g. inside nested CV."""
     usable = [f for f in features if X[f].notna().any() and X[f].nunique() > 1]
     singles = {}
     for f in usable:
@@ -262,6 +265,12 @@ def choose(X: pd.DataFrame, y: np.ndarray, groups: pd.Series, features: list[str
             m.fit(_impute(ref, ref).to_numpy(), yt)
             return lambda Xs: m.predict_proba(_impute(Xs[fs], ref).to_numpy())[:, 1]
         return fit
+
+    if not benchmark:
+        aucs = {k: v[0] for k, v in cand.items()}
+        best = np.nanmax(list(aucs.values()))
+        chosen = next(k for k in ["rule", "pair", "l1"] if k in cand and cand[k][0] >= best - MAX_AUC_GAP)
+        return Choice(cand[chosen][2](), chosen, aucs, [], singles)
 
     gbm = GradientBoostingClassifier(max_depth=2, n_estimators=100, learning_rate=0.1,
                                      subsample=0.8, random_state=seed).fit(Xi.to_numpy(), y)

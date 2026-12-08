@@ -1,0 +1,403 @@
+"""QC checks, round 2: one target at a time, cut-offs from out-of-fold scores of all clips.
+
+Round 1 (scripts/labelling/qc_feature_search.py) fitted cut-offs on unanimous clips only and used
+a pass-miss criterion; round 2 changes that (docs/studies/qc-calibration/feature-search-report.md):
+
+- cut-offs are fitted on out-of-fold scores of all clips (5 folds grouped by participant):
+  flag_at is the most permissive cut-off meeting the flag precision, pass_below comes from a
+  recall criterion (share of real problems not auto-passed), clips in between go to review;
+- the review zone may hold at most REVIEW_LIMIT of the pilot clips;
+- clips where raters split (some yes, some no) are "ambiguous"; where they land is reported.
+
+Evaluation is nested: in each outer fold the model is chosen and the cut-offs fitted on inner
+out-of-fold scores of the training folds only, then applied unchanged to the held-out fold.
+Intervals: 95% bootstrap over participants, resampled within fold.
+
+    uv run python -m scripts.labelling.qc_checks_round2 --part 1 \
+        --dataset data/labelling/dataset/qc-2026-11
+
+Writes round2_part<N>.json (aggregate numbers) and round2_part<N>_clips.csv (clip-level zones;
+private, stays in data/) into the dataset folder.
+"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+
+from scripts.labelling.qc_feature_search import (
+    ASR,
+    MIN_FLAGGED,
+    NO_SPEECH,
+    RATERS,
+    SIGNAL,
+    TASK,
+    _auc,
+    _clean,
+    choose,
+    load,
+    make_folds,
+    score_frame,
+)
+from src.audio.levels import measure, read_wav
+from src.qc.checks import FLAG, PASS, REVIEW
+from src.tasks.config import load_collection_config
+
+# ========
+# SETTINGS
+# ========
+SEED = 20261207
+N_FOLDS = 5
+N_BOOT = 2000
+REVIEW_LIMIT = 0.10        # review zone: at most this share of the pilot clips
+GRID = 41                  # thresholds per component for the agreement rule
+
+TIER1 = {"flag_precision": 0.98, "pilot_flags": 0}
+TIER2 = {"flag_precision": 0.95, "recall": 0.95, "review_load": REVIEW_LIMIT}
+
+
+# ====
+# DATA
+# ====
+def load_data(dataset: Path, seed: int) -> pd.DataFrame:
+    d = load(dataset)
+    d["fold"] = make_folds(d, N_FOLDS, seed)
+    c = pd.read_csv(dataset / "clips.csv")
+    answers = pd.concat([c[f"{r}_speaker"] for r in RATERS if f"{r}_speaker" in c], axis=1)
+    yes = answers.isin(NO_SPEECH).where(answers.notna())
+    d["no_speech_share"] = (yes.sum(axis=1) / yes.notna().sum(axis=1)).to_numpy()
+    d["group"] = np.where(d.source == "pilot", "pilot", d.condition.fillna("pilot"))
+    d["group4"] = np.select([d.condition == "C9", d.condition == "C10", d.source == "staged"],
+                            ["C9", "C10", "other staged"], "pilot")
+    return d
+
+
+# ========
+# BASELINE
+# ========
+def arrival_check(d: pd.DataFrame, audio_dir: Path) -> pd.Series:
+    """The worker's arrival speech check, as the conversation engine applies it."""
+    checks = load_collection_config().clip_checks
+    out = []
+    for clip in d["clip"]:
+        wav = read_wav(audio_dir / f"{clip}.wav")
+        levels = measure(wav, checks.frame_ms, checks.active_dbfs)
+        out.append(checks.problem(levels.active_seconds, wav.duration_s) or "accepted")
+    return pd.Series(out, index=d.index)
+
+
+# ======================
+# OUT-OF-FOLD SCORES
+# ======================
+def platt(train_scores: np.ndarray, y: np.ndarray) -> dict:
+    """Map a model's score to a probability (logistic fit on the training scores). The chosen
+    model can differ between folds (a rule in raw feature units, a logistic probability), so
+    out-of-fold scores are only comparable, and poolable for cut-offs, on this common scale."""
+    mean, std = float(np.mean(train_scores)), float(np.std(train_scores)) or 1.0
+    lr = LogisticRegression(C=1e4, max_iter=5000).fit(((train_scores - mean) / std).reshape(-1, 1), y)
+    return {"mean": mean, "std": std, "coef": float(lr.coef_[0][0]), "intercept": float(lr.intercept_[0])}
+
+
+def calibrated(scores: np.ndarray, cal: dict) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-(cal["intercept"] + cal["coef"] * (scores - cal["mean"]) / cal["std"])))
+
+
+def _fit_score(train: pd.DataFrame, test: pd.DataFrame, target: str, features: list[str], seed: int):
+    y = train[target].astype(int).to_numpy()
+    choice = choose(train[features], y, train.participant_id, features, seed, benchmark=False)
+    cal = platt(score_frame(choice.model, train), y)
+    return calibrated(score_frame(choice.model, test), cal), choice
+
+
+def oof_scores(d: pd.DataFrame, target: str, features: list[str], seed: int) -> tuple[pd.Series, list]:
+    """Out-of-fold scores over d's folds; the model is chosen on the other folds each time."""
+    s, chosen = pd.Series(np.nan, index=d.index), []
+    for f in sorted(d.fold.unique()):
+        train, test = d[d.fold != f], d[d.fold == f]
+        s[test.index], choice = _fit_score(train, test, target, features, seed + int(f))
+        chosen.append({"fold": int(f), "kind": choice.kind,
+                       "features": [choice.model["feature"]] if choice.model["type"] == "rule" else choice.model["features"]})
+    return s, chosen
+
+
+def nested(d: pd.DataFrame, target: str, features: list[str], seed: int) -> dict:
+    """Per outer fold: inner out-of-fold scores of the training clips (for cut-offs) and the
+    held-out scores of the model chosen on all training clips. Plus the outer OOF scores."""
+    outer, inner = pd.Series(np.nan, index=d.index), {}
+    chosen = []
+    for f in sorted(d.fold.unique()):
+        train, test = d[d.fold != f], d[d.fold == f]
+        inner[int(f)], _ = oof_scores(train, target, features, seed + 100 * (int(f) + 1))
+        outer[test.index], choice = _fit_score(train, test, target, features, seed + int(f))
+        chosen.append({"fold": int(f), "kind": choice.kind,
+                       "features": [choice.model["feature"]] if choice.model["type"] == "rule" else choice.model["features"]})
+    return {"outer": outer, "inner": inner, "chosen": chosen}
+
+
+# ========
+# CUT-OFFS
+# ========
+def _mids(s: np.ndarray) -> np.ndarray:
+    v = np.unique(s[np.isfinite(s)])
+    return np.concatenate([[v[0] - 1e-9], (v[:-1] + v[1:]) / 2, [v[-1] + 1e-9]])
+
+
+def fit_flag(s, y, precision, forbid=None) -> float | None:
+    """Most permissive flag_at: flagged clips reach the precision (at least MIN_FLAGGED of them)
+    and, with forbid, none of the forbidden clips (e.g. pilot clips) is flagged."""
+    for t in _mids(s):
+        flagged = s >= t
+        if flagged.sum() >= MIN_FLAGGED and y[flagged].mean() >= precision and (
+                forbid is None or not (flagged & forbid).any()):
+            return float(t)
+    return None
+
+
+def fit_pass(s, y, recall) -> float | None:
+    """Highest pass_below that leaves at most (1 - recall) of the problems auto-passed."""
+    allowed = (1 - recall) * y.sum()
+    for t in _mids(s)[::-1]:
+        if y[s < t].sum() <= allowed + 1e-9:
+            return float(t)
+    return None
+
+
+def fit_three(s, y, pilot, precision, recall, limit) -> dict:
+    """flag / review / pass cut-offs. If the review zone holds more than limit of the pilot clips,
+    pass_below is raised until it fits, and recall_limited says the recall target gave way."""
+    flag_at, pass_below = fit_flag(s, y, precision), fit_pass(s, y, recall)
+    top = np.inf if flag_at is None else flag_at
+    if pass_below is None or pass_below > top:
+        pass_below = None if flag_at is None else flag_at
+    limited = False
+    if pass_below is not None and pilot.any():
+        for t in [m for m in _mids(s) if m >= pass_below] + [top]:
+            if ((s >= t) & (s < top) & pilot).sum() / pilot.sum() <= limit:
+                limited = t > pass_below
+                pass_below = float(t)
+                break
+    return {"flag_at": flag_at, "pass_below": pass_below, "recall_limited": limited}
+
+
+def zones_of(s, z: dict) -> np.ndarray:
+    out = np.full(len(s), REVIEW, dtype=object)
+    if z.get("pass_below") is not None:
+        out[s < z["pass_below"]] = PASS
+    if z.get("flag_at") is not None:
+        out[s >= z["flag_at"]] = FLAG
+    return out
+
+
+def fit_agreement(a, b, y, pilot, precision, recall, limit, objective: str = "least_review") -> dict:
+    """One threshold per component: both at or above -> flag, both below -> pass, else review.
+    least_review: among pairs meeting precision, recall and the review limit, the least review.
+    max_recall: among pairs meeting precision and the limit, the highest recall (then least
+    review), using the review budget for a margin on recall. Either way, if no pair meets all
+    three, the highest recall among those meeting precision and the limit."""
+    qa = np.unique(np.quantile(a, np.linspace(0, 1, GRID)))
+    qb = np.unique(np.quantile(b, np.linspace(0, 1, GRID)))
+    best, fallback = None, None
+    for ta in qa:
+        for tb in qb:
+            flag, pas = (a >= ta) & (b >= tb), (a < ta) & (b < tb)
+            if flag.sum() < MIN_FLAGGED or y[flag].mean() < precision:
+                continue
+            rec = 1 - y[pas].sum() / y.sum()
+            load_ = (~flag & ~pas & pilot).sum() / pilot.sum()
+            if load_ > limit:
+                continue
+            key = (load_, -flag.sum())
+            if objective == "max_recall":
+                key = (-rec, load_, -flag.sum())
+            if rec >= recall and (best is None or key < best[0]):
+                best = (key, ta, tb)
+            if fallback is None or (rec, -load_) > fallback[0]:
+                fallback = ((rec, -load_), ta, tb)
+    pick = best or fallback
+    if pick is None:
+        return {"a_at": None, "b_at": None, "criteria_met": False}
+    return {"a_at": float(pick[1]), "b_at": float(pick[2]), "criteria_met": best is not None}
+
+
+def agreement_zones(a, b, z: dict) -> np.ndarray:
+    if z["a_at"] is None:
+        return np.full(len(a), REVIEW, dtype=object)
+    flag, pas = (a >= z["a_at"]) & (b >= z["b_at"]), (a < z["a_at"]) & (b < z["b_at"])
+    return np.where(flag, FLAG, np.where(pas, PASS, REVIEW))
+
+
+# =======
+# METRICS
+# =======
+def metrics(y, z, pilot) -> dict:
+    flag, pas, rev = z == FLAG, z == PASS, z == REVIEW
+    pos = y.sum()
+    return {"n": len(y), "positives": int(pos), "flag": int(flag.sum()), "review": int(rev.sum()),
+            "pass": int(pas.sum()), "flag_true": int(y[flag].sum()), "pass_missed": int(y[pas].sum()),
+            "flag_precision": float(y[flag].mean()) if flag.any() else None,
+            "recall": float(1 - y[pas].sum() / pos) if pos else None,
+            "flag_recall": float(y[flag].sum() / pos) if pos else None,
+            "pass_miss_rate": float(y[pas].mean()) if pas.any() else None,
+            "pilot_review_load": float((rev & pilot).sum() / pilot.sum()) if pilot.any() else None,
+            "pilot_flags": int((flag & pilot).sum())}
+
+
+def boot(frame: pd.DataFrame, y_col: str, seed: int, score_col: str | None = None) -> dict:
+    """95% intervals of precision, recall, pilot review load (and mean fold AUC)."""
+    rng = np.random.default_rng(seed)
+    pieces = {f: {p: g for p, g in fg.groupby("participant_id")} for f, fg in frame.groupby("fold")}
+    vals = {"flag_precision": [], "recall": [], "pilot_review_load": [], "auc": []}
+    for _ in range(N_BOOT):
+        sample, aucs = [], []
+        for parts in pieces.values():
+            keys = list(parts)
+            drawn = pd.concat([parts[keys[i]] for i in rng.integers(0, len(keys), len(keys))])
+            sample.append(drawn)
+            if score_col:
+                aucs.append(_auc(drawn[y_col].to_numpy(), drawn[score_col].to_numpy()))
+        b = pd.concat(sample)
+        m = metrics(b[y_col].to_numpy(), b["zone"].to_numpy(), (b.source == "pilot").to_numpy())
+        for k in ("flag_precision", "recall", "pilot_review_load"):
+            if m[k] is not None:
+                vals[k].append(m[k])
+        if score_col:
+            vals["auc"].append(np.nanmean(aucs))
+    return {k: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] if v else None for k, v in vals.items()}
+
+
+def report(frame: pd.DataFrame, y_col: str, seed: int, score_col: str | None = None,
+           ambiguous: pd.Series | None = None) -> dict:
+    y, z, pilot = frame[y_col].to_numpy(), frame["zone"].to_numpy(), (frame.source == "pilot").to_numpy()
+    out = {"all": metrics(y, z, pilot), "ci": boot(frame, y_col, seed, score_col)}
+    if score_col:
+        out["fold_auc"] = {int(f): _auc(g[y_col].to_numpy(), g[score_col].to_numpy()) for f, g in frame.groupby("fold")}
+        out["mean_auc"] = float(np.nanmean(list(out["fold_auc"].values())))
+    for col in ("group4", "group"):
+        out[f"by_{col}"] = {}
+        for k, g in frame.groupby(col):
+            m = metrics(g[y_col].to_numpy(), g["zone"].to_numpy(), (g.source == "pilot").to_numpy())
+            m["ci"] = boot(g, y_col, seed) if g[y_col].sum() or col == "group4" else None
+            out[f"by_{col}"][k] = m
+    if "logprob_missing" in frame:
+        out["by_long_form"] = {int(k): metrics(g[y_col].to_numpy(), g["zone"].to_numpy(), (g.source == "pilot").to_numpy())
+                               for k, g in frame.groupby("logprob_missing")}
+    if ambiguous is not None:
+        a = frame[ambiguous.loc[frame.index]]
+        out["ambiguous"] = {"n": len(a), "zones": a["zone"].value_counts().to_dict(),
+                            "by_majority": {int(k): g["zone"].value_counts().to_dict() for k, g in a.groupby(y_col)}}
+    return out
+
+
+# ======
+# PART 1
+# ======
+def part1(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
+    target = "no_speech"
+    y = d[target].to_numpy().astype(int)
+    pilot = (d.source == "pilot").to_numpy()
+    ambiguous = (d.no_speech_share > 0) & (d.no_speech_share < 1)
+    res = {"n_ambiguous": int(ambiguous.sum()),
+           "ambiguous_by_majority": d[ambiguous][target].value_counts().to_dict()}
+
+    # Baseline: the worker's arrival check.
+    d["arrival"] = arrival_check(d, dataset / "audio")
+    res["baseline"] = {g: pd.crosstab(gd.arrival, gd[target]).to_dict() for g, gd in d.groupby("group4")}
+    res["baseline_all"] = pd.crosstab(d.arrival, d[target]).to_dict()
+
+    sets = {"signal": SIGNAL + TASK, "asr": ASR + TASK, "combined": SIGNAL + ASR + TASK}
+    runs = {name: nested(d, target, feats, seed) for name, feats in sets.items()}
+    res["chosen"] = {name: r["chosen"] for name, r in runs.items()}
+    clips = d[["clip", "participant_id", "source", "fold", "group", "group4", "condition", target,
+               "no_speech_share", "arrival", "logprob_missing"]].copy()
+
+    def per_fold(name, fit):
+        z = np.full(len(d), REVIEW, dtype=object)
+        cut = {}
+        for f, inner in runs[name]["inner"].items():
+            train = d.fold != f
+            cut[f] = fit(inner.to_numpy(), y[train.to_numpy()], pilot[train.to_numpy()])
+            test = (d.fold == f).to_numpy()
+            z[test] = zones_of(runs[name]["outer"].to_numpy()[test], cut[f])
+        return z, cut
+
+    # Tier 1: signal only, flag at precision >= 0.98 with no pilot flags; no review zone.
+    def tier1_fit(s, yy, pp):
+        flag_at = fit_flag(s, yy, TIER1["flag_precision"], forbid=pp)
+        # No review zone at tier 1: without a flag zone, everything passes.
+        return {"flag_at": flag_at, "pass_below": np.inf if flag_at is None else flag_at}
+    z, cut = per_fold("signal", tier1_fit)
+    clips["tier1"], clips["signal_score"] = z, runs["signal"]["outer"]
+    res["tier1"] = {"cutoffs": cut, **report(clips.assign(zone=z), target, seed, "signal_score", ambiguous)}
+    caught = (z == FLAG) & (y == 1) & (clips.arrival != "no_speech").to_numpy()
+    res["tier1"]["caught_beyond_baseline"] = clips[caught].groupby("group").size().to_dict()
+    res["tier1"]["caught_beyond_baseline_by_arrival"] = clips[caught].groupby("arrival").size().to_dict()
+
+    # Tier 2: (a) ASR alone, (b) combined model, (c) agreement of the signal and ASR checks.
+    def tier2_fit(s, yy, pp):
+        return fit_three(s, yy, pp, TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"])
+    for name, label in (("asr", "tier2_asr"), ("combined", "tier2_combined"), ("signal", "tier2_signal")):
+        z, cut = per_fold(name, tier2_fit)
+        clips[label], clips[f"{name}_score"] = z, runs[name]["outer"]
+        res[label] = {"cutoffs": cut, **report(clips.assign(zone=z), target, seed, f"{name}_score", ambiguous)}
+
+    for objective, label in (("least_review", "tier2_agreement"), ("max_recall", "tier2_agreement_max_recall")):
+        z = np.full(len(d), REVIEW, dtype=object)
+        cut = {}
+        for f in runs["signal"]["inner"]:
+            train = (d.fold != f).to_numpy()
+            a_in, b_in = runs["signal"]["inner"][f].to_numpy(), runs["asr"]["inner"][f].to_numpy()
+            cut[f] = fit_agreement(a_in, b_in, y[train], pilot[train], TIER2["flag_precision"],
+                                   TIER2["recall"], TIER2["review_load"], objective)
+            test = (d.fold == f).to_numpy()
+            z[test] = agreement_zones(runs["signal"]["outer"].to_numpy()[test],
+                                      runs["asr"]["outer"].to_numpy()[test], cut[f])
+        clips[label] = z
+        res[label] = {"cutoffs": cut, **report(clips.assign(zone=z), target, seed, None, ambiguous)}
+
+    # Trade-off: recall reachable within the review limit, and review load needed for recall 0.95.
+    res["tradeoff"] = {}
+    for name in ("asr", "combined", "signal"):
+        s = runs[name]["outer"].to_numpy()
+        rows = []
+        for rec in (0.80, 0.85, 0.90, 0.95, 0.98):
+            zz = fit_three(s, y, pilot, TIER2["flag_precision"], rec, 1.0)
+            m = metrics(y, zones_of(s, zz), pilot)
+            rows.append({"recall_target": rec, "pilot_review_load": m["pilot_review_load"],
+                         "review": m["review"], "flag": m["flag"], "recall": m["recall"]})
+        res["tradeoff"][name] = rows
+
+    # Final cut-offs (for the config later): from the outer out-of-fold scores of all clips.
+    res["final_cutoffs"] = {
+        "tier1": tier1_fit(runs["signal"]["outer"].to_numpy(), y, pilot),
+        "tier2_asr": tier2_fit(runs["asr"]["outer"].to_numpy(), y, pilot),
+        "tier2_combined": tier2_fit(runs["combined"]["outer"].to_numpy(), y, pilot),
+        **{label: fit_agreement(runs["signal"]["outer"].to_numpy(), runs["asr"]["outer"].to_numpy(),
+                                y, pilot, TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"], objective)
+           for objective, label in (("least_review", "tier2_agreement"), ("max_recall", "tier2_agreement_max_recall"))},
+    }
+    clips.to_csv(dataset / "round2_part1_clips.csv", index=False)
+    return res
+
+
+# ===
+# RUN
+# ===
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--dataset", type=Path, required=True)
+    p.add_argument("--part", type=int, choices=[1], required=True)
+    p.add_argument("--seed", type=int, default=SEED)
+    args = p.parse_args(argv)
+    d = load_data(args.dataset, args.seed)
+    res = {1: part1}[args.part](d, args.dataset, args.seed)
+    (args.dataset / f"round2_part{args.part}.json").write_text(json.dumps(_clean(res), indent=1, default=str))
+    print(f"wrote {args.dataset / f'round2_part{args.part}.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

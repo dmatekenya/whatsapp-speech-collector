@@ -11,6 +11,7 @@ from scripts.labelling.qc_checks_round2 import (
     fit_agreement,
     fit_flag,
     fit_pass,
+    fit_review_only,
     fit_three,
     metrics,
     zones_of,
@@ -86,3 +87,22 @@ def test_agreement_fit_meets_criteria_on_separable_data():
     assert cut["criteria_met"]
     m = metrics(y, agreement_zones(a, b, cut), np.ones(100, dtype=bool))
     assert m["flag_precision"] >= 0.95 and m["recall"] >= 0.95
+
+
+# ===========
+# REVIEW ONLY
+# ===========
+def test_review_only_never_flags_and_keeps_the_recall():
+    s, y = scores()
+    cut = fit_review_only(s, y, np.ones(len(s), dtype=bool), 0.80, 1.0)
+    z = zones_of(s, cut)
+    assert cut["flag_at"] is None and FLAG not in set(z)
+    assert metrics(y, z, np.ones(len(s), dtype=bool))["recall"] >= 0.80
+
+
+def test_review_only_respects_the_review_limit():
+    s, y = scores()
+    pilot = np.ones(len(s), dtype=bool)
+    cut = fit_review_only(s, y, pilot, 0.95, 0.20)    # 17 of 35 needed for recall 0.95
+    assert cut["recall_limited"]
+    assert metrics(y, zones_of(s, cut), pilot)["pilot_review_load"] <= 0.20

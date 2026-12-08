@@ -58,6 +58,8 @@ GRID = 41                  # thresholds per component for the agreement rule
 
 TIER1 = {"flag_precision": 0.98, "pilot_flags": 0}
 TIER2 = {"flag_precision": 0.95, "recall": 0.95, "review_load": REVIEW_LIMIT}
+SPEAKER_RECALL = 0.50      # decided after Part 2: the lower-load speaker setting (review-only)
+MUSIC = {"recall": 0.80, "review_load": REVIEW_LIMIT}   # review-only: no flag zone
 
 
 # ====
@@ -98,9 +100,9 @@ def arrival_check(d: pd.DataFrame, audio_dir: Path) -> pd.Series:
     return pd.Series(out, index=d.index)
 
 
-# ======================
+# ==================
 # OUT-OF-FOLD SCORES
-# ======================
+# ==================
 def platt(train_scores: np.ndarray, y: np.ndarray) -> dict:
     """Map a model's score to a probability (logistic fit on the training scores). The chosen
     model can differ between folds (a rule in raw feature units, a logistic probability), so
@@ -198,6 +200,17 @@ def zones_of(s, z: dict) -> np.ndarray:
     if z.get("flag_at") is not None:
         out[s >= z["flag_at"]] = FLAG
     return out
+
+
+def fold_zones(d: pd.DataFrame, run: dict, fit) -> tuple[np.ndarray, dict]:
+    """Nested zones: per outer fold, fit(inner scores, training rows) gives the cut-offs, which
+    are applied unchanged to the held-out fold's scores."""
+    z, cuts = np.full(len(d), REVIEW, dtype=object), {}
+    for f, inner in run["inner"].items():
+        train, test = (d.fold != f).to_numpy(), (d.fold == f).to_numpy()
+        cuts[f] = fit(inner.to_numpy(), train)
+        z[test] = zones_of(run["outer"].to_numpy()[test], cuts[f])
+    return z, cuts
 
 
 def fit_agreement(a, b, y, pilot, precision, recall, limit, objective: str = "least_review") -> dict:
@@ -457,14 +470,8 @@ def part2(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
     run = nested(d, "who", SPEAKERS, seed)
     res["speaker_chosen"] = run["chosen"]
     y = d.who.to_numpy()
-    z = np.full(len(d), REVIEW, dtype=object)
-    cuts = {}
-    for f, inner in run["inner"].items():
-        train = (d.fold != f).to_numpy()
-        cuts[f] = fit_three(inner.to_numpy(), y[train], pilot[train], TIER2["flag_precision"],
-                            TIER2["recall"], TIER2["review_load"])
-        test = (d.fold == f).to_numpy()
-        z[test] = zones_of(run["outer"].to_numpy()[test], cuts[f])
+    z, cuts = fold_zones(d, run, lambda s, tr: fit_three(
+        s, y[tr], pilot[tr], TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"]))
     clips = d[["clip", "participant_id", "source", "fold", "group", "group4", "condition",
                "who", "competing", "two_plus", "radio", "cut_off", "unusable", "no_speech"]].copy()
     clips["speaker_score"], clips["speaker_zone"] = run["outer"], z
@@ -478,6 +485,17 @@ def part2(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
         res["speaker_tradeoff"].append({"recall_target": rec, "recall": m["recall"],
                                         "pilot_review_load": m["pilot_review_load"], "flag": m["flag"]})
     res["speaker_final_cutoffs"] = fit_three(s, y, pilot, TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"])
+
+    # Decided after Part 2: the lower-load setting (recall target SPEAKER_RECALL), review-only.
+    z_low, cuts_low = fold_zones(d, run, lambda s_, tr: fit_three(
+        s_, y[tr], pilot[tr], TIER2["flag_precision"], SPEAKER_RECALL, TIER2["review_load"]))
+    clips["speaker_zone_low"] = z_low
+    res["speaker_check_low"] = {"cutoffs": cuts_low,
+                                **report(clips.assign(zone=z_low), "who", seed, "speaker_score", ambiguous_who)}
+    res["speaker_check_low"]["by_component"] = {
+        t: pd.Series(z_low[clips[t] == 1]).value_counts().to_dict() for t in ["competing", "two_plus", "radio"]}
+    res["speaker_low_final_cutoffs"] = fit_three(s, y, pilot, TIER2["flag_precision"], SPEAKER_RECALL,
+                                                 TIER2["review_load"])
 
     # Cut-off check: 3 examples, so no cross-validation; an in-sample review-only rule on the
     # best pre-specified feature, set to catch all three unless that breaks the review limit.
@@ -517,7 +535,98 @@ def part2(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
     }
     res["combined"]["review_sources_on_pilot"] = {
         k: int(((clips[k] == REVIEW) & (clips.source == "pilot")).sum()) for k in ["no_speech_zone", "cut_off_zone", "speaker_zone"]}
+
+    # Decided combined unusable: no speech and the lower-load speaker check; no cut-off component.
+    parts = clips[["no_speech_zone", "speaker_zone_low"]]
+    clips["zone_decided"] = np.where((parts == FLAG).any(axis=1), FLAG,
+                                     np.where((parts == REVIEW).any(axis=1), REVIEW, PASS))
+    dec = clips.assign(zone=clips.zone_decided)
+    res["combined_decided"] = {"all": report(dec, "unusable", seed, None, amb_unusable),
+                               "speech_only": report(dec[dec.no_speech == 0], "unusable", seed, None, amb_unusable)}
+    caught = dec[dec.unusable == 1]
+    res["combined_decided"]["none_catches_by_group"] = caught[caught.zone == PASS].group.value_counts().to_dict()
+    res["combined_decided"]["review_sources_on_pilot"] = {
+        k: int(((dec[k] == REVIEW) & (dec.source == "pilot")).sum()) for k in ["no_speech_zone", "speaker_zone_low"]}
     clips.to_csv(dataset / "round2_part2_clips.csv", index=False)
+    return res
+
+
+# ======
+# PART 3
+# ======
+def fit_review_only(s, y, pilot, recall, limit) -> dict:
+    """No flag zone: pass_below from the recall target, raised until the review zone holds at
+    most limit of the pilot clips; everything at or above it goes to review."""
+    return fit_three(s, y, pilot, np.inf, recall, limit)
+
+
+def review_contents(clips: pd.DataFrame, c: pd.DataFrame, zone: str) -> dict:
+    """What lands in the review zone besides music: by group, and the other labels the
+    non-music clips carry (several can apply to one clip)."""
+    rev = clips[clips[zone] == REVIEW]
+    other = rev[rev.music == 0]
+    cc = c.set_index("clip").loc[other["clip"]]
+    labels = {
+        "no_speech": other.no_speech.to_numpy() == 1,
+        "unusable": (cc.usable_majority == 0).to_numpy(),
+        "one_music_vote": (cc.n_background_music == 1).to_numpy(),
+        "background_noise": (cc.n_background_noise >= 2).to_numpy(),
+        "background_voices": (cc.n_background_voices >= 2).to_numpy(),
+        "competing_speech": (cc.n_competing_speech >= 2).to_numpy(),
+        "wind": (cc.n_wind >= 2).to_numpy(),
+        "echo": (cc.n_echo >= 2).to_numpy(),
+        "distortion": (cc.n_distortion >= 2).to_numpy(),
+    }
+    any_label = np.any(np.column_stack(list(labels.values())), axis=1)
+    return {"n": len(rev), "music": int(rev.music.sum()), "not_music": len(other),
+            "by_group": rev.groupby("group").music.agg(["size", "sum"]).rename(
+                columns={"size": "review", "sum": "music"}).to_dict("index"),
+            "not_music_labels": {k: int(v.sum()) for k, v in labels.items()},
+            "not_music_no_label": int((~any_label).sum()),
+            "not_music_no_label_by_group": other[~any_label].group.value_counts().to_dict(),
+            "pilot": {"review": int((rev.source == "pilot").sum()),
+                      "with_one_music_vote": int(((other.source == "pilot").to_numpy() & labels["one_music_vote"]).sum())}}
+
+
+def part3(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
+    c = pd.read_csv(dataset / "clips.csv")
+    target = "music"
+    y = d[target].to_numpy().astype(int)
+    pilot = (d.source == "pilot").to_numpy()
+    ambiguous = pd.Series(((c.n_background_music > 0) & (c.n_background_music < c.n_raters)).to_numpy(),
+                          index=d.index)
+    res = {"counts": {"positives": int(y.sum()), "by_group": d[y == 1].group.value_counts().to_dict(),
+                      "one_vote_by_group": d[(c.n_background_music == 1).to_numpy()].group.value_counts().to_dict(),
+                      "n_ambiguous": int(ambiguous.sum()),
+                      "ambiguous_by_majority": d[ambiguous][target].value_counts().to_dict()},
+           "criteria": {"flag_zone": None, **MUSIC}}
+    clips = d[["clip", "participant_id", "source", "fold", "group", "group4", "condition", target,
+               "no_speech"]].copy()
+
+    def fit(s, tr):
+        return fit_review_only(s, y[tr], pilot[tr], MUSIC["recall"], MUSIC["review_load"])
+
+    sets = {"signal": SIGNAL + TASK, "combined": SIGNAL + ASR + TASK}
+    not_c5 = (d.condition != "C5").to_numpy()
+    for name, feats in sets.items():
+        run = nested(d, target, feats, seed)
+        z, cuts = fold_zones(d, run, fit)
+        clips[f"{name}_score"], clips[f"{name}_zone"] = run["outer"], z
+        out = {"chosen": run["chosen"], "cutoffs": cuts,
+               **report(clips.assign(zone=z), target, seed, f"{name}_score", ambiguous)}
+        sc = run["outer"].to_numpy()
+        # 34 of the 39 music clips are C5 (music played on purpose); without C5 the check has
+        # to find music it was not staged for.
+        out["auc_without_C5"] = _auc(y[not_c5], sc[not_c5])
+        out["review_contents"] = review_contents(clips, c, f"{name}_zone")
+        out["tradeoff"] = []
+        for rec in (0.6, 0.7, 0.8, 0.9, 0.95):
+            m = metrics(y, zones_of(sc, fit_review_only(sc, y, pilot, rec, 1.0)), pilot)
+            out["tradeoff"].append({"recall_target": rec, "recall": m["recall"], "review": m["review"],
+                                    "pilot_review_load": m["pilot_review_load"]})
+        out["final_cutoffs"] = fit_review_only(sc, y, pilot, MUSIC["recall"], MUSIC["review_load"])
+        res[name] = out
+    clips.to_csv(dataset / "round2_part3_clips.csv", index=False)
     return res
 
 
@@ -527,11 +636,11 @@ def part2(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--part", type=int, choices=[1, 2], required=True)
+    p.add_argument("--part", type=int, choices=[1, 2, 3], required=True)
     p.add_argument("--seed", type=int, default=SEED)
     args = p.parse_args(argv)
     d = load_data(args.dataset, args.seed)
-    res = {1: part1, 2: part2}[args.part](d, args.dataset, args.seed)
+    res = {1: part1, 2: part2, 3: part3}[args.part](d, args.dataset, args.seed)
     (args.dataset / f"round2_part{args.part}.json").write_text(json.dumps(_clean(res), indent=1, default=str))
     print(f"wrote {args.dataset / f'round2_part{args.part}.json'}")
     return 0

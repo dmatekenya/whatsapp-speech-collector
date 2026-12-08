@@ -208,9 +208,34 @@ By decile of level SNR (clean to noisy):
 - **What the bands mean.** Noticeable noise costs about 10 points of usability, or about 4 once
   who-is-speaking clips are left out. It barely changes whether the words are clear. The band
   describes the dataset; it doesn't decide anything.
-- **Real recordings.** The counts of eligible pilot and cohort01 clips per band (those tier 2 would
-  score, outside the labelled set) are still to be added: the droplet couldn't be reached when this
-  was written.
+
+**Real recordings per band.** These are the clips tier 2 would score:
+- real participants (not test) in the pilot and cohort 1;
+- stored and assigned to a task;
+- accepted or needing review at arrival;
+- not duplicates, and not among the 735 labelled clips.
+
+The features were computed on the server with a read-only query, and only counts were kept
+(8 December 2026).
+
+| Source | Clips | Clean | Noticeable | Beyond the validated range |
+|---|---|---|---|---|
+| Pilot | 1,028 | 983 (95.6%) | 34 (3.3%) | 11 (1.1%) |
+| Cohort 1 | 5,432 | 5,142 (94.7%) | 283 (5.2%) | 7 (0.1%) |
+
+| Task type | Pilot: clean / noticeable / beyond | Cohort 1: clean / noticeable / beyond |
+|---|---|---|
+| Sentence | 442 / 23 / 9 | 1,936 / 97 / 4 |
+| Image | 296 / 4 / 1 | 1,177 / 69 / 0 |
+| Conversation starter | 143 / 0 / 0 | 1,191 / 58 / 3 |
+| Free speech | 102 / 7 / 1 | 838 / 59 / 0 |
+
+- **About 95% of real clips are clean.** The noisiest real clips that phase 5 needs number 18
+  beyond the validated range and 317 noticeable.
+- **The noise-floor version of the bands** puts 22 real clips beyond the range and 287 noticeable.
+  The two versions agree on 6,388 of the 6,460 clips.
+- **Transcripts.** All but 29 clips (cohort 1: 20 sentences, 9 conversation starters) already have
+  a `whisper_b` transcript.
 
 ### A6. Dropped
 

@@ -73,7 +73,15 @@ def load_data(dataset: Path, seed: int) -> pd.DataFrame:
     d["group"] = np.where(d.source == "pilot", "pilot", d.condition.fillna("pilot"))
     d["group4"] = np.select([d.condition == "C9", d.condition == "C10", d.source == "staged"],
                             ["C9", "C10", "other staged"], "pilot")
+    if (dataset / "speaker_features.csv").exists():
+        d = d.merge(pd.read_csv(dataset / "speaker_features.csv"), on="clip", how="left")
     return d
+
+
+def rater_share(c: pd.DataFrame, yes) -> np.ndarray:
+    """Share of raters whose own answers say yes (yes(rater_tag) -> boolean Series or NaN)."""
+    votes = pd.concat([yes(r) for r in RATERS if f"{r}_speaker" in c], axis=1).astype(float)
+    return (votes.sum(axis=1) / votes.notna().sum(axis=1)).to_numpy()
 
 
 # ========
@@ -383,17 +391,147 @@ def part1(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
     return res
 
 
+# ======
+# PART 2
+# ======
+TWO_PLUS = "Two or more main speakers"
+RADIO = "Only speech from a radio, TV or phone (no live speaker)"
+SPEAKERS = ["spk_count", "spk_count_1s", "spk_dominant_share", "spk_second_s", "spk_overlap_s",
+            "spk_overlap_ratio"]
+# Pre-specified direction of each feature: "high" = a high value suggests the problem.
+CUT_OFF_FEATURES = {"edge_start_db": "high", "edge_end_db": "high", "edge_max_db": "high",
+                    "vad_start_gap_s": "low", "vad_end_gap_s": "low", "vad_min_gap_s": "low"}
+SPEAKER_DIRECTIONS = {"spk_count": "high", "spk_count_1s": "high", "spk_dominant_share": "low",
+                      "spk_second_s": "high", "spk_overlap_s": "high", "spk_overlap_ratio": "high"}
+
+
+def single_auc(d: pd.DataFrame, target: str, feature: str, direction: str, seed: int) -> dict:
+    """AUC of one feature in its pre-specified direction (nothing fitted), with a participant
+    bootstrap interval."""
+    x = d[feature].astype(float)
+    x = x.fillna(x.median())
+    s = x if direction == "high" else -x
+    y = d[target].astype(int)
+    rng = np.random.default_rng(seed)
+    people = d.participant_id.unique()
+    idx = {p: np.flatnonzero(d.participant_id.to_numpy() == p) for p in people}
+    boots = []
+    for _ in range(N_BOOT):
+        rows = np.concatenate([idx[p] for p in rng.choice(people, len(people))])
+        a = _auc(y.to_numpy()[rows], s.to_numpy()[rows])
+        if np.isfinite(a):
+            boots.append(a)
+    return {"auc": _auc(y.to_numpy(), s.to_numpy()), "direction": direction,
+            "ci": [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))] if boots else None,
+            "positives_median": float(x[y == 1].median()) if y.sum() else None,
+            "others_median": float(x[y == 0].median())}
+
+
+def part2(d: pd.DataFrame, dataset: Path, seed: int) -> dict:
+    c = pd.read_csv(dataset / "clips.csv")
+    d["vad_min_gap_s"] = d[["vad_start_gap_s", "vad_end_gap_s"]].min(axis=1)
+    d["cut_off"] = (c.n_cut_off >= 2).astype(int).to_numpy()
+    d["competing"] = (c.n_competing_speech >= 2).astype(int).to_numpy()
+    d["two_plus"] = (c.speaker_majority == TWO_PLUS).astype(int).to_numpy()
+    d["radio"] = (c.speaker_majority == RADIO).astype(int).to_numpy()
+    d["who"] = d[["competing", "two_plus", "radio"]].max(axis=1)
+    d["unusable"] = (c.usable_majority == 0).astype(int).to_numpy()
+    d["who_share"] = rater_share(c, lambda r: (
+        c[f"{r}_issues"].fillna("").str.contains("competing_speech") | c[f"{r}_speaker"].isin([TWO_PLUS, RADIO])
+    ).where(c[f"{r}_speaker"].notna()))
+    ambiguous_who = pd.Series((d.who_share > 0) & (d.who_share < 1), index=d.index)
+    pilot = (d.source == "pilot").to_numpy()
+    res = {"counts": {t: {"positives": int(d[t].sum()), "unusable": int((d[t] & d.unusable).sum()),
+                          "by_group": d[d[t] == 1].group.value_counts().to_dict()}
+                      for t in ["cut_off", "competing", "two_plus", "radio", "who"]},
+           "n_ambiguous_who": int(ambiguous_who.sum())}
+
+    # Single features against each component (pre-specified directions, nothing fitted).
+    res["single"] = {}
+    for t, feats in [("cut_off", CUT_OFF_FEATURES)] + [(t, SPEAKER_DIRECTIONS) for t in
+                                                         ["competing", "two_plus", "radio", "who"]]:
+        res["single"][t] = {f: single_auc(d, t, f, direction, seed) for f, direction in feats.items()}
+    res["speaker_by_group"] = d.groupby("group")[SPEAKERS].median().round(3).to_dict("index")
+
+    # Speaker check: nested out-of-fold model on the speaker features, tier-2 cut-offs.
+    run = nested(d, "who", SPEAKERS, seed)
+    res["speaker_chosen"] = run["chosen"]
+    y = d.who.to_numpy()
+    z = np.full(len(d), REVIEW, dtype=object)
+    cuts = {}
+    for f, inner in run["inner"].items():
+        train = (d.fold != f).to_numpy()
+        cuts[f] = fit_three(inner.to_numpy(), y[train], pilot[train], TIER2["flag_precision"],
+                            TIER2["recall"], TIER2["review_load"])
+        test = (d.fold == f).to_numpy()
+        z[test] = zones_of(run["outer"].to_numpy()[test], cuts[f])
+    clips = d[["clip", "participant_id", "source", "fold", "group", "group4", "condition",
+               "who", "competing", "two_plus", "radio", "cut_off", "unusable", "no_speech"]].copy()
+    clips["speaker_score"], clips["speaker_zone"] = run["outer"], z
+    res["speaker_check"] = {"cutoffs": cuts, **report(clips.assign(zone=z), "who", seed, "speaker_score", ambiguous_who)}
+    res["speaker_check"]["by_component"] = {t: clips[clips[t] == 1].assign(zone=z[clips[t] == 1]).zone.value_counts().to_dict()
+                                            for t in ["competing", "two_plus", "radio"]}
+    s = run["outer"].to_numpy()
+    res["speaker_tradeoff"] = []
+    for rec in (0.5, 0.6, 0.7, 0.8, 0.9, 0.95):
+        m = metrics(y, zones_of(s, fit_three(s, y, pilot, TIER2["flag_precision"], rec, 1.0)), pilot)
+        res["speaker_tradeoff"].append({"recall_target": rec, "recall": m["recall"],
+                                        "pilot_review_load": m["pilot_review_load"], "flag": m["flag"]})
+    res["speaker_final_cutoffs"] = fit_three(s, y, pilot, TIER2["flag_precision"], TIER2["recall"], TIER2["review_load"])
+
+    # Cut-off check: 3 examples, so no cross-validation; an in-sample review-only rule on the
+    # best pre-specified feature, set to catch all three unless that breaks the review limit.
+    best = max(res["single"]["cut_off"], key=lambda f: np.nan_to_num(res["single"]["cut_off"][f]["auc"]))
+    direction = CUT_OFF_FEATURES[best]
+    x = d[best].astype(float).fillna(d[best].median())
+    sx = (x if direction == "high" else -x).to_numpy()
+    t = sx[d.cut_off.to_numpy() == 1].min()
+    if (sx[pilot] >= t).mean() > REVIEW_LIMIT:
+        t = float(np.quantile(sx[pilot], 1 - REVIEW_LIMIT))
+    clips["cut_off_zone"] = np.where(sx >= t, REVIEW, PASS)
+    res["cut_off_check"] = {"feature": best, "direction": direction,
+                            "review_if": f"{best} {'>=' if direction == 'high' else '<='} {t if direction == 'high' else -t:.3f}",
+                            **metrics(d.cut_off.to_numpy(), clips.cut_off_zone.to_numpy(), pilot),
+                            "by_group": clips[clips.cut_off_zone == REVIEW].group.value_counts().to_dict()}
+
+    # Combined unusable: no speech (arrival check, then agreement rule (c)), cut off, speaker.
+    p1 = pd.read_csv(dataset / "round2_part1_clips.csv")[["clip", "arrival", "tier2_agreement_max_recall"]]
+    clips = clips.merge(p1, on="clip", how="left")
+    clips["no_speech_zone"] = np.where(clips.arrival == "no_speech", FLAG, clips.tier2_agreement_max_recall)
+    parts = clips[["no_speech_zone", "cut_off_zone", "speaker_zone"]]
+    clips["zone"] = np.where((parts == FLAG).any(axis=1), FLAG, np.where((parts == REVIEW).any(axis=1), REVIEW, PASS))
+    amb_unusable = pd.Series(c.usable_unanimous.eq(0).to_numpy(), index=clips.index)
+    res["combined"] = {"all": report(clips, "unusable", seed, None, amb_unusable)}
+    speech = clips[clips.no_speech == 0]
+    res["combined"]["speech_only"] = report(speech, "unusable", seed, None, amb_unusable)
+    caught = clips[clips.unusable == 1]
+    res["combined"]["components_on_unusable"] = {
+        "no_speech": caught.no_speech_zone.value_counts().to_dict(),
+        "cut_off": caught.cut_off_zone.value_counts().to_dict(),
+        "speaker": caught.speaker_zone.value_counts().to_dict(),
+        "none_catches": int((caught.zone == PASS).sum()),
+        "none_catches_by_group": caught[caught.zone == PASS].group.value_counts().to_dict(),
+        "by_label": {lab: g.zone.value_counts().to_dict() for lab, g in caught.assign(
+            lab=np.select([caught.no_speech == 1, caught.who == 1, caught.cut_off == 1],
+                          ["no_speech", "who_is_speaking", "cut_off"], "other (tie / unclear)")).groupby("lab")},
+    }
+    res["combined"]["review_sources_on_pilot"] = {
+        k: int(((clips[k] == REVIEW) & (clips.source == "pilot")).sum()) for k in ["no_speech_zone", "cut_off_zone", "speaker_zone"]}
+    clips.to_csv(dataset / "round2_part2_clips.csv", index=False)
+    return res
+
+
 # ===
 # RUN
 # ===
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--dataset", type=Path, required=True)
-    p.add_argument("--part", type=int, choices=[1], required=True)
+    p.add_argument("--part", type=int, choices=[1, 2], required=True)
     p.add_argument("--seed", type=int, default=SEED)
     args = p.parse_args(argv)
     d = load_data(args.dataset, args.seed)
-    res = {1: part1}[args.part](d, args.dataset, args.seed)
+    res = {1: part1, 2: part2}[args.part](d, args.dataset, args.seed)
     (args.dataset / f"round2_part{args.part}.json").write_text(json.dumps(_clean(res), indent=1, default=str))
     print(f"wrote {args.dataset / f'round2_part{args.part}.json'}")
     return 0

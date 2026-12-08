@@ -29,8 +29,11 @@ def _model():
     return load_silero_vad()
 
 
-def vad_speech_seconds(path: Path, threshold: float = 0.5) -> tuple[float, float]:
-    """(speech seconds, clip seconds) by Silero VAD at the given speech probability threshold."""
+@lru_cache(maxsize=4)
+def speech_timestamps(path: Path, threshold: float = 0.5) -> tuple[tuple[tuple[float, float], ...], float]:
+    """((start, end) of each speech segment in seconds, clip seconds), by Silero VAD at the given
+    speech probability threshold. Cached for the last few clips, so several features of one clip
+    run the model once."""
     import torch
     from silero_vad import get_speech_timestamps
 
@@ -40,9 +43,24 @@ def vad_speech_seconds(path: Path, threshold: float = 0.5) -> tuple[float, float
     audio = torch.from_numpy(np.asarray(wav.samples, dtype=np.float32) / wav.full_scale)
     stamps = get_speech_timestamps(audio, _model(), sampling_rate=SAMPLE_RATE,
                                    threshold=threshold, return_seconds=True)
-    return float(sum(s["end"] - s["start"] for s in stamps)), wav.duration_s
+    return tuple((float(s["start"]), float(s["end"])) for s in stamps), wav.duration_s
+
+
+def vad_speech_seconds(path: Path, threshold: float = 0.5) -> tuple[float, float]:
+    """(speech seconds, clip seconds) by Silero VAD at the given speech probability threshold."""
+    stamps, duration = speech_timestamps(Path(path), threshold)
+    return float(sum(end - start for start, end in stamps)), duration
 
 
 def vad_speech_ratio(path: Path, threshold: float = 0.5) -> float | None:
     speech, duration = vad_speech_seconds(path, threshold)
     return speech / duration if duration > 0 else None
+
+
+def vad_edge_gaps(path: Path, threshold: float = 0.5) -> tuple[float | None, float | None]:
+    """(seconds from the clip's start to the first speech, seconds from the last speech to the
+    clip's end); None without speech. Near zero at either end suggests the clip was cut off."""
+    stamps, duration = speech_timestamps(Path(path), threshold)
+    if not stamps:
+        return None, None
+    return stamps[0][0], max(0.0, duration - stamps[-1][1])

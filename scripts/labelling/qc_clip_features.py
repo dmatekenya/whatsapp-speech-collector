@@ -1,7 +1,9 @@
 """Signal and ASR features for the clips of a labelled QC dataset.
 
 Writes, next to clips.csv:
-  signal_features.csv  clip + src/audio/features.py (default set and vad_speech_ratio)
+  signal_features.csv  clip + src/audio/features.py (default set and the Silero VAD features)
+  speaker_features.csv clip + src/audio/speakers.py (with --speakers: pyannote speaker count,
+                       dominant speaker share, second speaker time, overlapped speech)
   asr_features.csv     clip + src/qc/checks.asr_features() (word count, words per second,
                        avg log-probability and its missing flag, compression ratio, empty
                        transcript, CER/WER for sentences, is_sentence) + model revision
@@ -26,10 +28,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.audio.features import DEFAULT_FEATURES, compute_file
+from src.audio.features import DEFAULT_FEATURES, VAD_FEATURES, compute_file
 from src.qc.checks import asr_features
 
-SIGNAL = [*DEFAULT_FEATURES, "vad_speech_ratio"]
+SIGNAL = [*DEFAULT_FEATURES, *VAD_FEATURES]
 
 
 # ======
@@ -41,6 +43,20 @@ def signal_features(clips: list[str], audio_dir: Path, names: list[str]) -> pd.D
         rows.append({"clip": clip, **compute_file(audio_dir / f"{clip}.wav", names)})
         if i % 100 == 0:
             print(f"  signal features: {i}/{len(clips)}", file=sys.stderr)
+    return pd.DataFrame(rows)
+
+
+# ========
+# SPEAKERS
+# ========
+def speaker_features(clips: list[str], audio_dir: Path) -> pd.DataFrame:
+    from src.audio.speakers import speech_features
+
+    rows = []
+    for i, clip in enumerate(clips, 1):
+        rows.append({"clip": clip, **speech_features(audio_dir / f"{clip}.wav")})
+        if i % 50 == 0:
+            print(f"  speaker features: {i}/{len(clips)}", file=sys.stderr)
     return pd.DataFrame(rows)
 
 
@@ -113,12 +129,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--modal", type=Path)
     p.add_argument("--no-vad", action="store_true", help="skip vad_speech_ratio (needs silero-vad)")
     p.add_argument("--skip-signal", action="store_true", help="keep an existing signal_features.csv")
+    p.add_argument("--speakers", action="store_true", help="also write speaker_features.csv (pyannote)")
     args = p.parse_args(argv)
 
     clips = pd.read_csv(args.dataset / "clips.csv", usecols=["clip"])["clip"].tolist()
     if not (args.skip_signal and (args.dataset / "signal_features.csv").exists()):
         names = DEFAULT_FEATURES if args.no_vad else SIGNAL
         signal_features(clips, args.dataset / "audio", names).to_csv(args.dataset / "signal_features.csv", index=False)
+
+    if args.speakers:
+        speaker_features(clips, args.dataset / "audio").to_csv(args.dataset / "speaker_features.csv", index=False)
 
     key = pd.read_csv(args.key)
     key = key[key["clip"].isin(clips)]

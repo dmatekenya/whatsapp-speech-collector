@@ -38,8 +38,9 @@ def _noise_then_tone(freq: float = 300, floor_dbfs: float = -60) -> np.ndarray:
 # SELECTION
 # =========
 def test_default_set_excludes_vad():
-    assert "vad_speech_ratio" in FEATURES
-    assert "vad_speech_ratio" not in DEFAULT_FEATURES
+    for name in ("vad_speech_ratio", "vad_start_gap_s", "vad_end_gap_s"):
+        assert name in FEATURES
+        assert name not in DEFAULT_FEATURES
     assert list(compute(_wav(_noise_then_tone()))) == DEFAULT_FEATURES
 
 
@@ -117,3 +118,20 @@ def test_flatness_noise_vs_tone():
 def test_clipped_ratio():
     assert 0.5 < compute(_wav(_tone(200, 1, 2.0)), ["clipped_ratio"])["clipped_ratio"] < 0.8
     assert compute(_wav(_tone(200, 1, 0.5)), ["clipped_ratio"])["clipped_ratio"] == 0
+
+
+# =====
+# EDGES
+# =====
+def test_edge_levels_find_sound_at_the_end_only():
+    f = compute(_wav(_noise_then_tone()), ["edge_start_db", "edge_end_db", "edge_max_db"])
+    assert f["edge_start_db"] < 5           # the clip starts with background noise
+    assert f["edge_end_db"] > 40            # and ends in the middle of the tone
+    assert f["edge_max_db"] == f["edge_end_db"]
+
+
+def test_edge_window_setting():
+    x = _noise(4, -60)
+    x[int(0.3 * SR):int(0.5 * SR)] += _tone(300, 0.2, 0.3)   # sound from 0.3 s to 0.5 s
+    assert compute(_wav(x), ["edge_start_db"], Settings(edge_ms=200))["edge_start_db"] < 5
+    assert compute(_wav(x), ["edge_start_db"], Settings(edge_ms=600))["edge_start_db"] > 40

@@ -28,7 +28,11 @@ automatic gain control makes absolute loudness unreliable, so most features are 
 - rolloff_hz: median frequency below which rolloff_share of an active frame's energy lies.
 - flatness: median spectral flatness of active frames (near 1 noise-like, near 0 tonal).
 - clipped_ratio: share of samples at or above clip_level of full scale.
+- edge_start_db, edge_end_db: loudest frame in the first / last edge_ms of the clip, in dB above
+  the noise floor; edge_max_db is the larger. Speech right at an edge suggests a cut-off clip.
 - vad_speech_ratio: Silero VAD speech share (src/audio/vad.py; optional, slow, not default).
+- vad_start_gap_s, vad_end_gap_s: Silero VAD seconds before the first and after the last speech
+  (optional, not default; the model runs once per clip for all VAD features).
 """
 
 from collections.abc import Callable, Iterable
@@ -58,6 +62,7 @@ class Settings:
     rolloff_share: float = 0.85
     clip_level: float = 0.999
     vad_threshold: float = 0.5
+    edge_ms: int = 200
 
 
 # ==========================
@@ -202,6 +207,30 @@ def _clipped(a):
     return float((np.abs(a.x) >= a.s.clip_level).mean()) if len(a.x) else 0.0
 
 
+def _edge_db(a, start: bool) -> float | None:
+    n = max(1, a.s.edge_ms // a.s.frame_ms)
+    if a.floor is None or not len(a.frame_db):
+        return None
+    edge = a.frame_db[:n] if start else a.frame_db[-n:]
+    return float(edge.max() - a.floor)
+
+
+@feature("edge_start_db")
+def _edge_start(a):
+    return _edge_db(a, True)
+
+
+@feature("edge_end_db")
+def _edge_end(a):
+    return _edge_db(a, False)
+
+
+@feature("edge_max_db")
+def _edge_max(a):
+    ends = [v for v in (_edge_db(a, True), _edge_db(a, False)) if v is not None]
+    return max(ends) if ends else None
+
+
 @feature("vad_speech_ratio")
 def _vad(a):
     if a.path is None:
@@ -210,8 +239,25 @@ def _vad(a):
     return vad_speech_ratio(a.path, a.s.vad_threshold)
 
 
-# Everything except the slow, optional VAD.
-DEFAULT_FEATURES = [name for name in FEATURES if name != "vad_speech_ratio"]
+@feature("vad_start_gap_s")
+def _vad_start_gap(a):
+    if a.path is None:
+        raise ValueError("vad_start_gap_s needs the file path (use compute_file)")
+    from src.audio.vad import vad_edge_gaps
+    return vad_edge_gaps(a.path, a.s.vad_threshold)[0]
+
+
+@feature("vad_end_gap_s")
+def _vad_end_gap(a):
+    if a.path is None:
+        raise ValueError("vad_end_gap_s needs the file path (use compute_file)")
+    from src.audio.vad import vad_edge_gaps
+    return vad_edge_gaps(a.path, a.s.vad_threshold)[1]
+
+
+# Everything except the slow, optional VAD features.
+VAD_FEATURES = ["vad_speech_ratio", "vad_start_gap_s", "vad_end_gap_s"]
+DEFAULT_FEATURES = [name for name in FEATURES if name not in VAD_FEATURES]
 
 
 # =======

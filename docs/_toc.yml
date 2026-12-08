@@ -6,7 +6,6 @@ parts:
   - file: methodology
   - file: project-overview
   - file: privacy
-  - file: decisions
 - caption: Prompt Generation
   chapters:
   - file: prompt-generation/methodology

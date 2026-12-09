@@ -216,26 +216,26 @@ By decile of level SNR (clean to noisy):
 - not duplicates, and not among the 735 labelled clips.
 
 The features were computed on the server with a read-only query, and only counts were kept
-(8 December 2026).
+(9 December 2026; `scripts/labelling/droplet/band_counts.py`).
 
 | Source | Clips | Clean | Noticeable | Beyond the validated range |
 |---|---|---|---|---|
 | Pilot | 1,028 | 983 (95.6%) | 34 (3.3%) | 11 (1.1%) |
-| Cohort 1 | 5,432 | 5,142 (94.7%) | 283 (5.2%) | 7 (0.1%) |
+| Cohort 1 | 5,473 | 5,183 (94.7%) | 283 (5.2%) | 7 (0.1%) |
 
 | Task type | Pilot: clean / noticeable / beyond | Cohort 1: clean / noticeable / beyond |
 |---|---|---|
-| Sentence | 442 / 23 / 9 | 1,936 / 97 / 4 |
-| Image | 296 / 4 / 1 | 1,177 / 69 / 0 |
+| Sentence | 442 / 23 / 9 | 1,956 / 97 / 4 |
+| Image | 296 / 4 / 1 | 1,190 / 69 / 0 |
 | Conversation starter | 143 / 0 / 0 | 1,191 / 58 / 3 |
-| Free speech | 102 / 7 / 1 | 838 / 59 / 0 |
+| Free speech | 102 / 7 / 1 | 846 / 59 / 0 |
 
 - **About 95% of real clips are clean.** The noisiest real clips that phase 5 needs number 18
   beyond the validated range and 317 noticeable.
 - **The noise-floor version of the bands** puts 22 real clips beyond the range and 287 noticeable.
-  The two versions agree on 6,388 of the 6,460 clips.
-- **Transcripts.** All but 29 clips (cohort 1: 20 sentences, 9 conversation starters) already have
-  a `whisper_b` transcript.
+  The two versions agree on 6,429 of the 6,501 clips.
+- **Transcripts.** All but 18 cohort-1 clips already have a `whisper_b` transcript.
+- **Supervisor decisions** (A9) show how the bands relate to real rejections.
 
 ### A6. Dropped
 
@@ -281,6 +281,14 @@ than the numbers above.
    include any real cases found.
 4. **Noise.** Whether the bands hold on real recordings, especially the noisiest real clips.
 
+**Planned Modal job.** Some features can't be computed in the server's container: it lacks Silero
+VAD and pyannote. A Modal job will compute them for the real clips:
+- `vad_speech_ratio`, which the no-speech signal model needs;
+- the speaker features;
+- a music feature.
+
+These size the phase 5 strata and let rule (c) score real clips.
+
 **Limits of round 2.**
 - Problems are nearly all staged. Pilot clips contain 2 unusable clips and no no-speech clips, so
   real precision is unmeasured.
@@ -288,6 +296,68 @@ than the numbers above.
   from near 0.4 to 1.0.
 - The cut-offs are fitted and evaluated on the same 20 participants. The nested evaluation keeps
   the held-out fold unseen, but phase 5 is the first independent test.
+
+### A9. Supervisor decisions (tier 3)
+
+Supervisors' current verdicts were exported on 9 December 2026
+(`scripts/labelling/droplet/tier3_export.py`, read-only), with signal and ASR features computed on
+the server. The numbers below come from `scripts/labelling/qc_tier3_analysis.py`.
+
+- **Volume.** 966 recordings have a verdict: 916 accepted, 50 rejected. Three were reviewed twice
+  with the verdict reversed, so the decision log holds 917 accepts and 51 rejects.
+- **Sources.** Pilot 546 (38 rejected); cohort 1 420 (12 rejected).
+- **Rejection reasons:** noise 20, unclear 11, other 10, no speech 5, not Chichewa 4.
+
+**Noise rejections are hard to see in the signal.**
+
+| Group | Clean | Noticeable | Beyond the validated range | Median level SNR |
+|---|---|---|---|---|
+| Accepted (916) | 853 | 60 | 3 | 50.4 dB |
+| Rejected: noise (20) | 15 | 4 | 1 | 42.5 dB |
+| Rejected: unclear (11) | 3 | 4 | 4 | 17.5 dB |
+| Other rejections (19) | 19 | 0 | 0 | — |
+
+- **Noise rejections against accepted clips:** level SNR AUC 0.61 [0.46, 0.76], noise floor 0.60
+  [0.44, 0.76]. The intervals are a bootstrap over clips, since the export has no participant IDs.
+- **Most noise rejections sound clean to the meters.** 15 of 20 are in the clean band, 11 of them
+  above 40 dB SNR. The noise supervisors hear is probably brief (handling, knocks or voices) rather
+  than a steady background, which percentile-based levels don't capture.
+- **Unclear rejections are the noisy ones:** level SNR AUC 0.94 [0.87, 1.00]. Eight of 11 are
+  noticeable or beyond.
+- **Rejection rate by band** (any reason): clean 4.2%, noticeable 11.8%, beyond 5 of 8.
+
+**No speech.** The ASR rule (b) can't score 4 of the 5 no-speech rejections:
+- those 4 were already rejected on arrival (1–4 s clips) and have no transcript, because the ASR
+  batch skips arrival rejections;
+- (b) passes the fifth, a 17-second clip with 22 words.
+
+On accepted clips, (b) sends 51 to review: 49 pilot and 2 cohort 1. It flags none.
+
+**Unclear.** (b) passes 10 of the 11 unclear rejections and sends 1 to review. Their transcripts
+look like speech; it's the noise that makes them unclear.
+
+**Arrival rejections.** 23 clips with a verdict were rejected on arrival. Supervisors rejected 5
+(no speech 4, not Chichewa 1) and accepted 18: 16 of those are over 30 s and 2 under 5 s.
+
+**Labelled clips.** 189 clips with a verdict are among the labelled clips, all from the pilot.
+
+| Verdict | Raters' usable majority: usable | Unusable |
+|---|---|---|
+| Accept | 174 | 0 |
+| Reject: noise | 9 | 0 |
+| Reject: unclear | 3 | 0 |
+| Reject: other | 3 | 0 |
+
+- **Supervisors reject clips raters accept.** All 15 rejected clips were usable by rater majority
+  (14 of them unanimously) and "All words clear".
+- Raters marked background noise (2 or more votes) on 6 of the 9 noise rejections, against 37% of
+  the accepted clips.
+- Agreement is 92%. Kappa isn't informative here: raters judged every one of these clips usable.
+- **What this means.** Supervisors apply a stricter standard on noise than the raters' "usable".
+  Rejections are about 5% of verdicts. A check calibrated on the raters' labels will therefore pass
+  most of what supervisors reject for noise.
+
+**Nothing changes yet.** No threshold is changed by this; it feeds the phase 5 design.
 
 ## Part B: round 1
 

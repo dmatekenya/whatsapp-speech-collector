@@ -46,6 +46,21 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 [project.optional-dependencies]
+# Notebooks and offline analysis (QC calibration feature search): uv sync --extra analysis
+analysis = [
+	"ipykernel>=7.4.0",
+	"jupyterlab>=4.6.7",
+	"matplotlib>=3.11.2",
+	"pandas>=3.1.2",
+	"pyannote-audio>=3.3,<4",
+	"scikit-learn>=1.9.1",
+	"silero-vad>=6.3",
+	# pyannote.audio 3.x (speaker-diarization-3.1 without the community-1 model that 4.x needs)
+	# uses torchaudio.AudioMetaData (removed in torchaudio 2.9) and hf_hub_download's
+	# use_auth_token (removed in huggingface_hub 1.0)
+	"torchaudio<2.9",
+	"huggingface-hub<1.0",
+]
 docs = [
 	"jupyter-book==1.0.4.post1",
 	"sphinxcontrib-mermaid==1.2.3",

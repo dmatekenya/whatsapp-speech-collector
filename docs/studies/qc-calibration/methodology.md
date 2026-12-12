@@ -84,6 +84,17 @@ review-queue size, compared with the provisional cut-offs. A simple model (logis
 gradient boosting on the signal and transcript measures, cross-validated by speaker) is trained on
 the derived usable label if the cut-offs alone are not sufficient.
 
+**Feature search (December 2026).** Q2 and Q4 were answered by a search over signal and transcript
+features with grouped cross-validation by participant; see the
+[feature search report](feature-search-report.md). Agreed changes to the targets: `too_quiet` was
+dropped (C2 clips got no too-quiet votes, probably because of WhatsApp's gain control), `unclear` was
+folded into `unusable`, and `unusable` is analysed among clips with speech only. A second round
+fitted three-zone cut-offs on out-of-fold scores of all clips, with recall and a review limit of 10%
+of pilot clips. It kept a no-speech check (agreement of a signal model and a compression-ratio rule)
+and a review-only speaker check (pyannote), combined into an unusable decision. It dropped the
+cut-off, music and tier-1 signal checks, and added noise bands on level SNR as a descriptor. The
+checks are in `config/qc_checks.yaml` and are not used in production.
+
 ## 6. Outputs and data handling
 
 - A new tier-2 `thresholds_version` with the evidence for each cut-off, recorded in the main

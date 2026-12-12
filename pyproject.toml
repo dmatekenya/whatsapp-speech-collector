@@ -62,7 +62,7 @@ analysis = [
 	"huggingface-hub<1.0",
 ]
 docs = [
-	"jupyter-book==1.0.4.post1",
+	"jupyter-book==2.2.0",
 	"sphinxcontrib-mermaid==1.2.3",
 ]
 

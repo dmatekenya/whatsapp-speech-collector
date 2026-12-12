@@ -93,6 +93,21 @@ def test_minutes_count_each_clip_once() -> None:
     assert s["share_flagged"] == 0.75 and s["min_payable"] == 2.0 and s["listen_first"]
 
 
+def test_sentence_flags_a_supervisor_accepted_stay_payable() -> None:
+    clips = [
+        rm.flag(sentence(0.9, recording_id=1, qc_tier3="accept"), 10.0),        # also extreme noise
+        rm.flag(sentence(0.9, recording_id=2), 40.0),
+        rm.flag(row(recording_id=3), 40.0),
+        rm.flag(row(recording_id=4), 40.0),
+    ]  # fmt: skip
+    (s,) = rm.speakers(clips)
+    assert s["min_sentence_flagged_but_accepted"] == 1.0 and s["min_sentence_flagged"] == 1.0
+    assert s["min_review_flagged"] == 0.0 and s["min_payable"] == 3.0 and s["share_flagged"] == 0.25
+    picked = rm.selection(clips, rm.speakers(clips), "main/cohort-1")
+    assert [c["recording_id"] for c in picked] == [2]
+    assert list(s) == rm.SPEAKER_FIELDS
+
+
 def test_listen_first_rules() -> None:
     clean = [rm.flag(row(recording_id=i), 40.0) for i in range(1, 21)]                 # 20 min
     review = [rm.flag(row(recording_id=30 + i, compression_ratio=0.5), 40.0) for i in range(3)]

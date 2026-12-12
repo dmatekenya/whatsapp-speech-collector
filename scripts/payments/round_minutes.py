@@ -20,10 +20,14 @@ Flags per clip:
 - flag_extreme_noise (review only): level SNR below EXTREME_NOISE_SNR_BELOW, computed from the WAV.
 - supervisor_reject: recordings.qc_tier3 is reject (the latest supervisor decision).
 
-Each clip's minutes count once, in the first of: supervisor-rejected, sentence-flagged,
-review-flagged. min_payable = counted - supervisor-rejected - sentence-flagged; review-flagged
-minutes stay payable. A speaker is marked listen_first if the flagged share is above
-LISTEN_SHARE_ABOVE or the sentence-flagged minutes are above LISTEN_SENTENCE_MIN_ABOVE.
+Each clip's minutes count once, in the first of: supervisor-rejected, sentence-flagged but
+accepted by a supervisor, sentence-flagged, review-flagged. min_payable = counted -
+supervisor-rejected - sentence-flagged; sentence-flagged clips a supervisor accepted and
+review-flagged clips stay payable. min_sentence_flagged_but_accepted shows where the sentence
+check and the supervisors disagree; those clips have been heard, so they don't count as flagged
+for share_flagged, listen_first or selection.csv. A speaker is marked listen_first if the
+flagged share is above LISTEN_SHARE_ABOVE or the sentence-flagged minutes are above
+LISTEN_SENTENCE_MIN_ABOVE.
 
 Writes to --out (default: this folder): <round>_clips.csv, <round>_speakers.csv, and, for the
 speakers marked listen_first, selection.csv (the format scripts/make_review_page.py page reads)
@@ -145,10 +149,14 @@ def category(c: dict) -> str | None:
     if c["supervisor_reject"]:
         return "supervisor_rejected"
     if c["flag_sentence"]:
-        return "sentence_flagged"
+        return "sentence_flagged_but_accepted" if c["qc_tier3"] == "accept" else "sentence_flagged"
     if c["flag_no_speech"] or c["flag_extreme_noise"]:
         return "review_flagged"
     return None
+
+
+# Categories that count as flagged (share_flagged, listen_first, selection.csv).
+FLAGGED = ("supervisor_rejected", "sentence_flagged", "review_flagged")
 
 
 def flag_types(c: dict) -> str:
@@ -177,6 +185,7 @@ def speakers(clips: list[dict]) -> list[dict]:
             "min_counted": t["counted"],
             "min_supervisor_rejected": t["supervisor_rejected"],
             "min_sentence_flagged": t["sentence_flagged"],
+            "min_sentence_flagged_but_accepted": t["sentence_flagged_but_accepted"],
             "min_review_flagged": t["review_flagged"],
             "share_flagged": share,
             "min_payable": t["counted"] - t["supervisor_rejected"] - t["sentence_flagged"],
@@ -197,7 +206,7 @@ def selection(clips: list[dict], speaker_rows: list[dict], source: str) -> list[
         "band": band(c["level_snr_db"]),
         "task_type": c["prompt_type"],
         "source": source,
-    } for c in clips if c["participant_id"] in marked and category(c) is not None]
+    } for c in clips if c["participant_id"] in marked and category(c) in FLAGGED]
     random.Random(SEED).shuffle(chosen)
     return [{"listen_no": i, **c} for i, c in enumerate(chosen, 1)]
 
@@ -209,7 +218,7 @@ CLIP_FIELDS = ["recording_id", "participant_id", "prompt_type", "duration_s", "q
                "has_digits", "word_count", "compression_ratio", "level_snr_db", "tier3_verdict", "tier3_reason",
                "flag_sentence", "sentence_reason", "flag_no_speech", "flag_extreme_noise", "supervisor_reject"]
 SPEAKER_FIELDS = ["participant_id", "min_counted", "min_supervisor_rejected", "min_sentence_flagged",
-                  "min_review_flagged", "share_flagged", "min_payable", "listen_first"]
+                  "min_sentence_flagged_but_accepted", "min_review_flagged", "share_flagged", "min_payable", "listen_first"]
 SELECTION_FIELDS = ["listen_no", "recording_id", "group", "verdict", "reason", "level_snr_db", "band",
                     "task_type", "source"]
 
@@ -275,8 +284,9 @@ def main(argv: list[str] | None = None) -> None:
           f"{counted:.1f} min counted, {payable:.1f} min payable", file=sys.stderr)
     for key in ["supervisor_reject", "flag_sentence", "flag_no_speech", "flag_extreme_noise"]:
         print(f"  {key}: {sum(c[key] for c in clips)} clips", file=sys.stderr)
-    accepted = sum(c["flag_sentence"] and c["qc_tier3"] == "accept" for c in clips)
-    print(f"  sentence-flagged clips a supervisor accepted: {accepted}", file=sys.stderr)
+    accepted = [c for c in clips if category(c) == "sentence_flagged_but_accepted"]
+    print(f"  sentence-flagged clips a supervisor accepted (payable): {len(accepted)}, "
+          f"{sum((c['duration_s'] or 0) for c in accepted) / 60:.1f} min", file=sys.stderr)
     print(f"  not scored by tier 2 (no CER or word count): {sum(not c['qc_scored'] for c in clips)}; "
           f"WAV missing (no level SNR): {missing}", file=sys.stderr)
     print(f"  speakers to listen to first: {sum(s['listen_first'] for s in speaker_rows)}, "

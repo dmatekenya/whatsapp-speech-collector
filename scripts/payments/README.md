@@ -8,12 +8,31 @@ to check before paying. You run it by hand in the api container on the server.
 - It writes these files to that same folder:
   - `<round>_clips.csv`
   - `<round>_speakers.csv`
-  - `selection.csv` and `ids.txt`, for the speakers to listen to first
+  - `selection.csv` and `ids.txt`, for the speakers to check before paying
 - The outputs hold participant IDs only: no names, phone numbers, transcripts or audio.
 - The thresholds are the settings at the top of the script. The docstring explains each flag
   and how the minutes add up.
+- It needs `src/audio/features.py` next to it, because the deployed code doesn't include it.
 
-It needs `src/audio/features.py` next to it, because the deployed code doesn't include it.
+## The payment table (`<round>_speakers.csv`)
+
+One row per speaker. All durations are in minutes, rounded to two decimals, so each row adds up
+as shown. Each clip is counted once, under the first column below that applies. A supervisor's
+accept overrides the automatic checks, so an accepted clip is paid.
+
+| Column | What it means |
+|---|---|
+| `participant_id` | The speaker's study ID (no names or phone numbers). |
+| `recorded` | Minutes the bot counted for the speaker in this round. |
+| `supervisor_rejected` | Minutes a supervisor listened to and rejected. Not paid. |
+| `wrong_sentence` | Read-aloud sentences whose transcript is far from the sentence: more than 40% of characters wrong (CER above 0.40). Sentences with digits are skipped, because numbers are transcribed as words. Not paid. |
+| `wrong_sentence_supervisor_accepted` | The same check, but a supervisor listened and accepted the clip. Paid; shown only to see how often the check and supervisors disagree. |
+| `no_speech` | Clips that seem to hold no speech: no words in a clip over 5 seconds, or a transcript only a few characters long, too short to be the clip's speech (compression ratio at most 0.684). Not paid. |
+| `extreme_noise` | Clips so noisy the speech is hard to make out (level SNR below 16.2 dB). Not paid. A clip that is both no-speech and noisy counts under `no_speech`. |
+| `total_rejected` | `supervisor_rejected` + `wrong_sentence` + `no_speech` + `extreme_noise`. |
+| `accepted` | `recorded` − `total_rejected`: the minutes to pay. |
+| `pay_mwk` | `accepted` × 700 MWK, rounded to whole kwacha. The rate is `MWK_PER_MINUTE` at the top of the script. |
+| `check_before_paying` | 1 if more than 15% of the speaker's minutes were rejected, or more than 5 minutes were `wrong_sentence`. Listen to their rejected clips (in `selection.csv`) before paying. |
 
 ## On the server
 

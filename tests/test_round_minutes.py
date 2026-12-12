@@ -80,52 +80,53 @@ def test_counted_statuses_match_the_bot() -> None:
 # ========
 # SPEAKERS
 # ========
-def test_minutes_count_each_clip_once() -> None:
+def test_each_clip_counts_once_under_the_first_category() -> None:
     clips = [
-        rm.flag(row(recording_id=1), 40.0),                                             # clean
+        rm.flag(row(recording_id=1), 40.0),                                                         # clean
         rm.flag(sentence(0.9, recording_id=2, qc_tier3="reject", qc_tier3_reason="other"), 10.0),  # all four
-        rm.flag(sentence(0.9, recording_id=3, compression_ratio=0.5), 40.0),            # sentence + no speech
-        rm.flag(row(recording_id=4, compression_ratio=0.5), 10.0),                      # no speech + noise
+        rm.flag(sentence(0.9, recording_id=3, compression_ratio=0.5), 40.0),                        # + no speech
+        rm.flag(row(recording_id=4, compression_ratio=0.5), 10.0),                                  # + noise
+        rm.flag(row(recording_id=5), 10.0),                                                         # noise only
+        rm.flag(sentence(0.9, recording_id=6, qc_tier3="accept"), 10.0),                            # accepted
+        rm.flag(row(recording_id=7, qc_tier3="accept", compression_ratio=0.5), 10.0),               # accepted
     ]  # fmt: skip
     (s,) = rm.speakers(clips)
-    assert s["min_counted"] == 4.0
-    assert (s["min_supervisor_rejected"], s["min_sentence_flagged"], s["min_review_flagged"]) == (1.0, 1.0, 1.0)
-    assert s["share_flagged"] == 0.75 and s["min_payable"] == 2.0 and s["listen_first"]
-
-
-def test_sentence_flags_a_supervisor_accepted_stay_payable() -> None:
-    clips = [
-        rm.flag(sentence(0.9, recording_id=1, qc_tier3="accept"), 10.0),        # also extreme noise
-        rm.flag(sentence(0.9, recording_id=2), 40.0),
-        rm.flag(row(recording_id=3), 40.0),
-        rm.flag(row(recording_id=4), 40.0),
-    ]  # fmt: skip
-    (s,) = rm.speakers(clips)
-    assert s["min_sentence_flagged_but_accepted"] == 1.0 and s["min_sentence_flagged"] == 1.0
-    assert s["min_review_flagged"] == 0.0 and s["min_payable"] == 3.0 and s["share_flagged"] == 0.25
-    picked = rm.selection(clips, rm.speakers(clips), "main/cohort-1")
-    assert [c["recording_id"] for c in picked] == [2]
     assert list(s) == rm.SPEAKER_FIELDS
+    assert s == {"participant_id": "P0001", "recorded": 7.0, "supervisor_rejected": 1.0, "wrong_sentence": 1.0,
+                 "wrong_sentence_supervisor_accepted": 1.0, "no_speech": 1.0, "extreme_noise": 1.0,
+                 "total_rejected": 4.0, "accepted": 3.0, "pay_mwk": 2100, "check_before_paying": True}  # fmt: skip
 
 
-def test_listen_first_rules() -> None:
+def test_rows_add_up_after_rounding() -> None:
+    clips = [rm.flag(row(recording_id=1, duration_s=10.0), 40.0),
+             rm.flag(row(recording_id=2, duration_s=10.0, compression_ratio=0.5), 40.0)]
+    (s,) = rm.speakers(clips)
+    assert (s["recorded"], s["no_speech"], s["accepted"], s["pay_mwk"]) == (0.33, 0.17, 0.16, 112)
+    assert s["accepted"] == round(s["recorded"] - s["total_rejected"], 2)
+
+
+def test_check_before_paying_rules() -> None:
     clean = [rm.flag(row(recording_id=i), 40.0) for i in range(1, 21)]                 # 20 min
-    review = [rm.flag(row(recording_id=30 + i, compression_ratio=0.5), 40.0) for i in range(3)]
-    (s,) = rm.speakers(clean + review)                                                  # 3 of 23 = 13%
-    assert not s["listen_first"] and s["min_payable"] == 23.0
-    (s,) = rm.speakers(clean + review + [rm.flag(row(recording_id=40, compression_ratio=0.5), 40.0)])
-    assert s["listen_first"]                                                            # 4 of 24 = 17%
-    many = [rm.flag(row(recording_id=i), 40.0) for i in range(1, 101)]                  # 100 min
+    noisy = [rm.flag(row(recording_id=30 + i), 10.0) for i in range(3)]
+    (s,) = rm.speakers(clean + noisy)                                                   # 3 of 23 = 13%
+    assert not s["check_before_paying"] and s["accepted"] == 20.0
+    (s,) = rm.speakers(clean + noisy + [rm.flag(row(recording_id=40), 10.0)])
+    assert s["check_before_paying"]                                                     # 4 of 24 = 17%
+    many = [rm.flag(row(recording_id=i), 40.0) for i in range(1, 101)]                 # 100 min
     six = [rm.flag(sentence(0.9, recording_id=200 + i), 40.0) for i in range(6)]
     (s,) = rm.speakers(many + six)                                                      # 6 of 106 = 5.7%
-    assert s["share_flagged"] < rm.LISTEN_SHARE_ABOVE and s["listen_first"]
+    assert s["total_rejected"] / s["recorded"] < rm.CHECK_SHARE_ABOVE and s["check_before_paying"]
+    accepted = [rm.flag(sentence(0.9, recording_id=200 + i, qc_tier3="accept"), 40.0) for i in range(6)]
+    (s,) = rm.speakers(many + accepted)
+    assert not s["check_before_paying"] and s["wrong_sentence_supervisor_accepted"] == 6.0
 
 
-def test_selection_has_only_flagged_clips_of_marked_speakers() -> None:
+def test_selection_has_only_rejected_clips_of_marked_speakers() -> None:
     marked = [rm.flag(row(recording_id=1, participant_id="P0001"), 40.0),
-              rm.flag(sentence(0.9, recording_id=2, participant_id="P0001", length_ratio=0.3), 12.0)]
-    other = [rm.flag(row(recording_id=i, participant_id="P0002"), 40.0) for i in range(3, 13)]
-    other.append(rm.flag(row(recording_id=13, participant_id="P0002", compression_ratio=0.5), 40.0))
+              rm.flag(sentence(0.9, recording_id=2, participant_id="P0001", length_ratio=0.3), 12.0),
+              rm.flag(sentence(0.9, recording_id=3, participant_id="P0001", qc_tier3="accept"), 40.0)]
+    other = [rm.flag(row(recording_id=i, participant_id="P0002"), 40.0) for i in range(4, 14)]
+    other.append(rm.flag(row(recording_id=14, participant_id="P0002", compression_ratio=0.5), 40.0))
     clips = marked + other
     picked = rm.selection(clips, rm.speakers(clips), "main/cohort-1")
     assert picked == [{"listen_no": 1, "recording_id": 2, "group": "sentence+extreme_noise", "verdict": "",

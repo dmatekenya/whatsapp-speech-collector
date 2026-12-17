@@ -2,7 +2,7 @@
 
 ## Branches
 
-Work on the branch named in the task, normally studies-qc-calibration or prompt-generation. Don't create new branches or worktrees unless asked; if a temporary branch is needed, say so and delete it once merged. Docs-only changes go directly to main after the strict docs build passes.
+Work on the branch named in the task, normally studies-qc-calibration or prompt-generation. Don't create new branches or worktrees unless asked; if a temporary branch is needed, say so and delete it once merged. Docs-only changes go directly to main after the strict docs build (`./scripts/build_docs.sh`) passes.
 
 ## Environment
 - A real `.env` already exists in the repo root. Never read, print, create or modify it,
@@ -26,7 +26,7 @@ Work on the branch named in the task, normally studies-qc-calibration or prompt-
 
 
 ## Documentation
-- Do not move, rename or delete files under docs/ without asking. New docs go in the existing topic folders; add them to docs/_toc.yml.
+- Do not move, rename or delete files under docs/ without asking. New docs go in the existing topic folders; add them to docs/_quarto.yml (both the render list and the sidebar).
 
 ## Section headers
 - Section headers in code and config files (Python, YAML, shell) use a banner comment:

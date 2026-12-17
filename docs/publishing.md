@@ -55,7 +55,7 @@ The GitHub Actions documentation workflow builds on pull requests, pushes to `ma
 
 One-time repository setup: under **Settings → Pages → Build and deployment**, select **GitHub Actions**. Ensure Actions can run and the `github-pages` environment permits deployments from `main`. Repository administrators can require the documentation build check in branch protection.
 
-The published address is https://dmatekenya.github.io/whatsapp-speech-collector/ . Publication starts only after the changes are reviewed and pushed to `main`; local edits do not publish anything.
+The published address is <https://dmatekenya.github.io/whatsapp-speech-collector/>. Publication starts only after the changes are reviewed and pushed to `main`; local edits do not publish anything.
 
 ## Editing checks
 

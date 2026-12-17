@@ -65,7 +65,7 @@ analysis = [
 [tool.codespell]
 skip = 'docs/_build,docs/_site,docs/bibliography.bib,*.png,*.gz,*.whl'
 ignore-regex = '^\s*"image\/png":\s.*'
-ignore-words-list = "gost,Nd"
+ignore-words-list = "gost,Nd,chage"
 
 [tool.hatch.build.targets.sdist]
 include = [

@@ -52,7 +52,6 @@ restricted metadata CSV. Add `--blind` to export opaque WAV filenames and a
 shuffled rater CSV. Keep the adjacent `.key.csv` outside the material sent to
 raters. Neither export includes names or phone numbers.
 
-
 ### Calibration review
 
 `calibration_review_clips` projects calibration attempts and the latest study

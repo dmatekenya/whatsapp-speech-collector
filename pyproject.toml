@@ -58,7 +58,7 @@ analysis = [
 	# pyannote.audio 3.x (speaker-diarization-3.1 without the community-1 model that 4.x needs)
 	# uses torchaudio.AudioMetaData (removed in torchaudio 2.9) and hf_hub_download's
 	# use_auth_token (removed in huggingface_hub 1.0)
-	"torchaudio<2.9",
+	"torchaudio<2.12",
 	"huggingface-hub<1.0",
 ]
 docs = [

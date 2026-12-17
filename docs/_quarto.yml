@@ -171,4 +171,4 @@ format:
     # The last-updated date is in the footer; without this it is repeated above each title.
     include-in-header:
       text: |
-        <style>.quarto-title-meta { display: none; }</style>
+        <style>.quarto-title-meta { display: none !important; }</style>

@@ -32,5 +32,5 @@
   workload follows the spontaneous share. (The work plan's earlier figure of ~200 hours of read
   speech needs updating to match.)
 - Two recording groups: HQ (20 speakers, USB/condenser microphones, recorded separately) and SR
-  (smartphone cohorts, by district: 9 cohorts SR-C01–SR-C09, three districts each). This document
-  covers the SR channel.
+  (smartphone cohorts; which speakers are recruited, where and in which cohort is set out in
+  Speaker Targeting and Allocation). This document covers the SR channel.

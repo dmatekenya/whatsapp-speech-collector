@@ -18,6 +18,10 @@ This page assembles the authoritative component methodologies, targets and QA pr
 :heading-offset: 1
 ```
 
+```{include} speech-recordings/speaker-allocation.md
+:heading-offset: 1
+```
+
 ```{include} transcription/methodology.md
 :heading-offset: 1
 ```

@@ -21,10 +21,14 @@
     extra minutes as an exception (to be confirmed with them, together with whether the 20–40
     minutes counts recorded or delivered minutes).
   - **Speakers needed:** roughly 690–750 in total, depending on how the earlier speakers' minutes
-    are counted, plus a margin for drop-outs and QC losses.
+    are counted, plus a margin for drop-outs and QC losses. The recruitment plan (Speaker Targeting
+    and Allocation) currently works with 724 speakers, allowing 5% of recorded audio to be lost
+    to QC.
 - **Collection runs:** about 20 hours per weekly run (the pace needed for 500 hours over the
-  recording months), i.e. about 30–32 speakers per run at up to 40 minutes each. Recruit about 20%
-  extra to absorb drop-outs; any shortfall rolls into the next run.
+  recording months), i.e. about 30–32 speakers per run at up to 40 minutes each. Recruit extra to
+  absorb drop-outs; any shortfall rolls into the next run. Cohort size and the drop-out buffer are
+  set in the recruitment plan (currently cohorts of 100 speakers and a 5% buffer, replacing the
+  earlier 20%).
 - **Prompt supply:** run the task-bank simulation with the planned participants and content before
   each run; e.g. for the pilot, 24 images × 5 speakers ran out, so images use 7 speakers per
   prompt with ~50 images.

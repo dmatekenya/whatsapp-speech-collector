@@ -1,0 +1,174 @@
+# =======
+# PROJECT
+# =======
+# Only the pages listed under render are published. Every page must be in both render and
+# the sidebar, in any order; scripts/build_docs.sh fails if the two lists differ.
+project:
+  type: website
+  output-dir: _site
+  render:
+    - index.md
+    - methodology.md
+    - project-overview.md
+    - privacy.md
+    - prompt-generation/methodology.md
+    - prompt-generation/manual.md
+    - prompt-generation/targets.md
+    - prompt-generation/quality-assurance.md
+    - prompt-generation/prompt-generation-references.md
+    - prompt-generation/plans/prompt-review-platform-plan.md
+    - prompt-generation/plans/prompt-review-platform-simplified-plan-release-1-pictures.md
+    - platform/architecture.md
+    - platform/database.md
+    - platform/whatsapp.md
+    - platform/deployment.md
+    - platform/release-checklist.md
+    - platform/plans/meta-cloud-api-migration-plan.md
+    - platform/supervision.md
+    - platform/plans/supervision-dashboard-plan.md
+    - platform/plans/supervision-qc-contract.md
+    - platform/supervision-study-contract.md
+    - platform/dashboard/updates-2026-11-11.md
+    - speech-recordings/methodology.md
+    - speech-recordings/contributor-onboarding-manual.md
+    - speech-recordings/targets.md
+    - speech-recordings/speaker-allocation.md
+    - speech-recordings/quality-assurance.md
+    - studies/index.md
+    - studies/qc-calibration/methodology.md
+    - studies/qc-calibration/protocol.md
+    - studies/qc-calibration/recording-methodology.md
+    - studies/qc-calibration/labelling-methodology.md
+    - studies/qc-calibration/labelling-setup.md
+    - studies/qc-calibration/feature-search-report.md
+    - studies/qc-calibration/archive/handover.md
+    - studies/qc-calibration/archive/recording-guide.md
+    - studies/qc-calibration/archive/labelling-plan.md
+    - transcription/methodology.md
+    - transcription/manual.md
+    - transcription/quality-assurance.md
+    - onboarding-ange.md
+    - publishing.md
+
+# =======
+# WEBSITE
+# =======
+# An entry with its own page and pages below it is written as "section: <page>.md" plus
+# "contents:". Titles come from each page's first heading.
+website:
+  title: "Chichewa Speech Project"
+  site-url: https://dmatekenya.github.io/whatsapp-speech-collector/
+  repo-url: https://github.com/dmatekenya/whatsapp-speech-collector
+  repo-branch: main
+  repo-subdir: docs
+  repo-actions: [edit, issue]
+  page-navigation: true
+  page-footer:
+    left: "By ZaZo AI Ltd."
+    right: "Last updated {{< meta date-modified >}}"
+  sidebar:
+    style: docked
+    logo: images/logo.png
+    logo-alt: "ZaZo AI Ltd."
+    search: true
+    tools:
+      - icon: github
+        href: https://github.com/dmatekenya/whatsapp-speech-collector
+        text: Repository
+    collapse-level: 2
+    contents:
+      - index.md
+      - section: "Project Methodology"
+        contents:
+          - methodology.md
+          - project-overview.md
+          - privacy.md
+      - section: "Prompt Generation"
+        contents:
+          - prompt-generation/methodology.md
+          - prompt-generation/manual.md
+          - prompt-generation/targets.md
+          - prompt-generation/quality-assurance.md
+          - section: prompt-generation/prompt-generation-references.md
+            contents:
+              - prompt-generation/plans/prompt-review-platform-plan.md
+              - prompt-generation/plans/prompt-review-platform-simplified-plan-release-1-pictures.md
+      - section: "WhatsApp Platform"
+        contents:
+          - section: platform/architecture.md
+            contents:
+              - platform/database.md
+              - platform/whatsapp.md
+              - platform/deployment.md
+              - platform/release-checklist.md
+              - platform/plans/meta-cloud-api-migration-plan.md
+          - section: platform/supervision.md
+            contents:
+              - platform/plans/supervision-dashboard-plan.md
+              - platform/plans/supervision-qc-contract.md
+              - platform/supervision-study-contract.md
+              - platform/dashboard/updates-2026-11-11.md
+      - section: "Speech Recordings"
+        contents:
+          - section: speech-recordings/methodology.md
+            contents:
+              - speech-recordings/contributor-onboarding-manual.md
+              - speech-recordings/targets.md
+              - speech-recordings/speaker-allocation.md
+              - speech-recordings/quality-assurance.md
+      - section: "Studies"
+        contents:
+          - section: studies/index.md
+            contents:
+              - studies/qc-calibration/methodology.md
+              - studies/qc-calibration/protocol.md
+              - studies/qc-calibration/recording-methodology.md
+              - studies/qc-calibration/labelling-methodology.md
+              - studies/qc-calibration/labelling-setup.md
+              - studies/qc-calibration/feature-search-report.md
+              - section: studies/qc-calibration/archive/handover.md
+                contents:
+                  - studies/qc-calibration/archive/recording-guide.md
+                  - studies/qc-calibration/archive/labelling-plan.md
+      - section: "Audio Transcription"
+        contents:
+          - section: transcription/methodology.md
+            contents:
+              - transcription/manual.md
+              - transcription/quality-assurance.md
+      - section: "Team and Documentation"
+        contents:
+          - onboarding-ange.md
+          - publishing.md
+
+# ======
+# FORMAT
+# ======
+author-meta: "ZaZo AI Ltd."
+date-modified: last-modified
+date-format: "MMM D, YYYY"
+language:
+  title-block-modified: "Last updated"
+
+# Two Pandoc defaults that silently misread these pages are changed: it needs a blank line
+# before a list (otherwise the items join the paragraph above), and it reads a line starting
+# with "(b)" or "c." as a list item.
+from: markdown+lists_without_preceding_blankline-fancy_lists
+# Tables with a source line longer than this get equal column widths instead of widths
+# that fit their content.
+columns: 10000
+
+filters:
+  - _filters/page-title.lua
+  - _filters/included-content.lua
+  - _filters/mermaid.lua
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 4
+    # The last-updated date is in the footer; without this it is repeated above each title.
+    include-in-header:
+      text: |
+        <style>.quarto-title-meta { display: none; }</style>

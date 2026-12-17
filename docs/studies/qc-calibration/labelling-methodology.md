@@ -2,7 +2,7 @@
 
 Stage 2 labels the staged clips and a stratified sample of real pilot clips, so that the automatic
 checks can be calibrated against human judgement. The step-by-step platform setup is in the
-{doc}`labelling setup <labelling-setup>`.
+[labelling setup](labelling-setup.md).
 
 ## Pilot sample
 
@@ -135,7 +135,7 @@ With the human transcript, each pilot sentence clip has three texts:
 
 Labelling runs in **Label Studio** (Community Edition, open source), self-hosted on the droplet at
 `https://label.zazoai.com` as a separate Docker Compose project behind the bot's Caddy. Details and
-commands are in the {doc}`labelling setup <labelling-setup>`.
+commands are in the [labelling setup](labelling-setup.md).
 
 - **Blind bundles:** `scripts/labelling/build_labelling_bundle.py` copies the selected WAVs under
   random 12-character IDs into `data/labelling/bundles/<name>/`, writes the Label Studio task files

@@ -2,7 +2,7 @@
 
 The collector uses FastAPI, PostgreSQL, Redis/RQ, local file storage and a Modal GPU transcription service.
 
-```{mermaid}
+```mermaid
 flowchart LR
   W[WhatsApp: Meta / Twilio] --> A[FastAPI webhooks]
   A --> P[(PostgreSQL)]
@@ -27,4 +27,4 @@ flowchart LR
 
 Inbound messages are stored before queueing; recovery scripts can requeue pending work. Per-participant advisory locks serialize conversation changes. Outbound records retain state snapshots for recovery after delivery failures.
 
-Production uses Docker Compose behind Caddy on a DigitalOcean droplet. Local development uses Homebrew PostgreSQL and Redis with `uv run`. See {doc}`/platform/deployment` and {doc}`/platform/database`.
+Production uses Docker Compose behind Caddy on a DigitalOcean droplet. Local development uses Homebrew PostgreSQL and Redis with `uv run`. See [Deploying and Running the Speech Collector](deployment.md) and [Database Schema](database.md).

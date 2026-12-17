@@ -85,7 +85,11 @@ target/
 # Mypy cache
 .mypy_cache/
 
-# Jupyter Book
+# Quarto documentation site
+_site/
+.quarto/
+
+# Jupyter Book (old local builds)
 _build/
 
 # python-dotenv

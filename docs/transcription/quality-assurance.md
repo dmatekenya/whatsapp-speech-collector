@@ -114,4 +114,4 @@
     change (`--rescore`), prints the report from stored results (`--report-only`) and writes a
     listening sample per task type and level (`--sample N`) for calibration (`docs/platform/deployment.md`).
 
-Final recording labels and supervisor decisions are defined in {doc}`/speech-recordings/quality-assurance`.
+Final recording labels and supervisor decisions are defined in [Recording Quality Assurance](../speech-recordings/quality-assurance.md).

@@ -74,7 +74,7 @@ view columns and insert format.
 
 ## How they connect
 
-```{mermaid}
+```mermaid
 erDiagram
   PARTICIPANTS ||--o{ INBOUND_MESSAGES : sends
   INBOUND_MESSAGES ||--o| RECORDINGS : "voice note becomes"

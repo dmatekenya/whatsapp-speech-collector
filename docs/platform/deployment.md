@@ -47,8 +47,7 @@ values from `.env.production.example`. If the droplet's `.env` uses other names,
 
 ---
 
-(1-first-time-setup)=
-## 1. First-time setup
+## 1. First-time setup {#1-first-time-setup}
 
 Done once per server. The current droplet is already set up; keep this section for a rebuild.
 
@@ -202,12 +201,11 @@ prompts (section 4).
 
 ---
 
-(2-routine-operations)=
-## 2. Routine operations
+## 2. Routine operations {#2-routine-operations}
 
 ### 2.1 Deploy a release
 
-1. Run the regression tests and follow the {ref}`staging verification checklist <staging-on-the-droplet>`.
+1. Run the regression tests and follow the [staging verification checklist](release-checklist.md#staging-on-the-droplet).
 2. Tag the tested commit. On the droplet, take a `pg_dump` with
    `./scripts/backup_db.sh` and confirm the backup exists before applying
    migrations. Add any new required settings to the production environment.
@@ -218,11 +216,11 @@ prompts (section 4).
 Settings are read when containers start. After changing a setting, recreate
 the API and worker containers.
 
-After deploying, follow the {ref}`production post-deploy checklist <production-post-deploy-checklist>`.
+After deploying, follow the [production post-deploy checklist](release-checklist.md#production-post-deploy-checklist).
 
 ### 2.2 Roll back a release
 
-Use the {ref}`merge-revert rollback instructions <roll-back-by-reverting-the-merge>`.
+Use the [merge-revert rollback instructions](release-checklist.md#roll-back-by-reverting-the-merge).
 
 ### 2.3 Backups
 
@@ -267,8 +265,7 @@ out the matching code first (2.2).
 
 ---
 
-(3-whatsapp)=
-## 3. WhatsApp
+## 3. WhatsApp {#3-whatsapp}
 
 Production runs on the **Meta WhatsApp Cloud API**: participants write to +1 618-602-0282, and Meta
 calls `https://bot.zazoai.com/webhooks/meta`. Twilio (the +1 941 number) is a fallback only.
@@ -350,8 +347,7 @@ Use this only if the Meta number can't be used. The Twilio settings (`TWILIO_ACC
 
 ---
 
-(4-starting-a-new-collection-run)=
-## 4. Starting a new collection run
+## 4. Starting a new collection run {#4-starting-a-new-collection-run}
 
 Use this for each new group of participants (e.g. a cohort or a weekly run).
 
@@ -595,8 +591,7 @@ These are worth a closer look:
 
 ---
 
-(5-testers-and-participants)=
-## 5. Testers and participants
+## 5. Testers and participants {#5-testers-and-participants}
 
 ### 5.1 Add a tester
 
@@ -686,8 +681,7 @@ work out minutes per round (e.g. for payments) from recording dates.
 
 ---
 
-(6-asr-batch-modal)=
-## 6. ASR batch (Modal)
+## 6. ASR batch (Modal) {#6-asr-batch-modal}
 
 Twice a day, the droplet sends new recordings to a Chichewa Whisper model on a Modal GPU and stores
 the transcripts in the database:
@@ -979,8 +973,7 @@ docker compose exec postgres psql -U speech -d speech_collector -c \
 
 ---
 
-(7-troubleshooting)=
-## 7. Troubleshooting
+## 7. Troubleshooting {#7-troubleshooting}
 
 | Symptom | Likely cause | Check or fix |
 |---|---|---|
@@ -1025,8 +1018,7 @@ docker compose logs postgres redis
 
 ---
 
-(8-local-development)=
-## 8. Local development
+## 8. Local development {#8-local-development}
 
 The droplet answers the production number, and your laptop's database is separate from the
 droplet's.

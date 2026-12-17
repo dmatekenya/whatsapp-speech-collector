@@ -61,13 +61,9 @@ analysis = [
 	"torchaudio<2.9",
 	"huggingface-hub<1.0",
 ]
-docs = [
-	"jupyter-book==1.0.4.post1",
-	"sphinxcontrib-mermaid==1.2.3",
-]
 
 [tool.codespell]
-skip = 'docs/_build,docs/bibliography.bib,*.png,*.gz,*.whl'
+skip = 'docs/_build,docs/_site,docs/bibliography.bib,*.png,*.gz,*.whl'
 ignore-regex = '^\s*"image\/png":\s.*'
 ignore-words-list = "gost,Nd"
 

@@ -1,10 +1,10 @@
 # QC calibration study: methodology
 
 Last updated: 2026-11-24. This page brings the study together. It includes the
-{doc}`recording methodology <recording-methodology>` (Stage 1) and the
-{doc}`labelling methodology <labelling-methodology>` (Stage 2); edit those files, not the copies
-shown here. How clips were recorded is in the {doc}`recording protocol <protocol>`, and the platform
-setup in the {doc}`labelling setup <labelling-setup>`.
+[recording methodology](recording-methodology.md) (Stage 1) and the
+[labelling methodology](labelling-methodology.md) (Stage 2); edit those files, not the copies
+shown here. How clips were recorded is in the [recording protocol](protocol.md), and the platform
+setup in the [labelling setup](labelling-setup.md).
 
 ## 1. Purpose
 
@@ -47,13 +47,13 @@ check that each measure responds to the problem it should catch, and serve as go
 
 ## 4. Recording and labelling
 
-```{include} recording-methodology.md
-:heading-offset: 2
-```
+::: {.included source="recording-methodology.md" shift="2"}
+{{< include recording-methodology.md >}}
+:::
 
-```{include} labelling-methodology.md
-:heading-offset: 2
-```
+::: {.included source="labelling-methodology.md" shift="2"}
+{{< include labelling-methodology.md >}}
+:::
 
 ## 5. Analysis
 

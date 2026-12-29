@@ -2,7 +2,7 @@
 
 This book documents the design, preparation, collection, transcription and quality assurance of the Chichewa speech dataset collected through Tiyankhuleni.
 
-Start with {doc}`methodology` for the combined research methodology, or use the component chapters for day-to-day work. Each component owns its methodology and a separate QA protocol. Platform architecture and operational instructions are maintained separately.
+Start with [Overall Methodology](methodology.md) for the combined research methodology, or use the component chapters for day-to-day work. Each component owns its methodology and a separate QA protocol. Platform architecture and operational instructions are maintained separately.
 
 ## Document status
 
@@ -10,4 +10,4 @@ Existing methods have been migrated from the original methodology. Prompt-genera
 
 ## Maintaining the book
 
-See {doc}`publishing` for editing, validation and automatic publication. No participant registry, recordings or environment files are included in the book.
+See [Editing and Publishing This Book](publishing.md) for editing, validation and automatic publication. No participant registry, recordings or environment files are included in the book.

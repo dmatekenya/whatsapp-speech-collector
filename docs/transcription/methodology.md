@@ -25,4 +25,4 @@
     - A result for a long clip from an app without long-form (i.e. not yet redeployed) is not
       stored, so the clip is retried.
 
-Human transcription and correction procedures are pending; see {doc}`/transcription/manual`.
+Human transcription and correction procedures are pending; see [Transcription Manual](manual.md).

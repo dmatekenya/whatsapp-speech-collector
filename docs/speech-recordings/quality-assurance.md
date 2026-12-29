@@ -317,4 +317,4 @@ Each check's features, cut-offs, criteria and provenance (data, seeds, date, git
   clips (our lookup table was regenerated from the paper's model).
 - All QC thresholds are calibrated on pilot data.
 
-Automatic transcript scoring is documented in {doc}`/transcription/quality-assurance`.
+Automatic transcript scoring is documented in [Transcription Quality Assurance](../transcription/quality-assurance.md).

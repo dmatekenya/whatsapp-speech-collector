@@ -1,7 +1,7 @@
 # QC calibration: recording methodology (Stage 1)
 
 Stage 1 produced staged clips under known recording conditions. How the recordings were made is in
-the {doc}`recording protocol <protocol>`; this page explains the design choices.
+the [recording protocol](protocol.md); this page explains the design choices.
 
 ## Why staged recordings
 

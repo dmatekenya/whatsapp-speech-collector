@@ -2,9 +2,10 @@
 
     uv run python -m scripts.chat_simulator --as P0006 --reset
     uv run python -m scripts.chat_simulator --as P0006
+    uv run python -m scripts.chat_simulator --as P0006 --channel meta    # with buttons
 
-Runs on a throwaway database (speech_collector_test by default, never the
-real one). --reset empties it, copies the real prompt bank in (read-only),
+Runs on the local throwaway database speech_collector_test and refuses any
+other. --reset empties it, copies the real prompt bank in (read-only),
 and creates a fake participant with the given ID (fake name and number; the
 real participant is never read). A fake channel prints what the bot would
 send instead of calling Twilio. pytest also empties the test database, so a
@@ -16,6 +17,8 @@ Input:
     voice 7 reply     ... sent as a swipe-reply to the last prompt
     voice 7 dup       ... with the same audio as the previous voice note
     image             a photo (also: video, document)
+    tap Skip          tap a button or list row by its title (--channel meta)
+    skip              skip the open prompt; then a number for the reason (Twilio)
     wait 25           advance the clock 25 hours (to see prompts expire)
     quit
 """
@@ -27,13 +30,19 @@ import sys
 # Settings must point at the throwaway database before any app module loads
 # them, so the real database name is read first, then overridden.
 from src.config import Settings  # noqa: E402
+from src.storage.throwaway import (  # noqa: E402
+    THROWAWAY_DB,
+    refuse_unless_connected_to_throwaway,
+    refuse_unless_throwaway,
+)
 
 REAL_DB = Settings().postgres_db
 
 
 def _configure(database: str) -> None:
+    refuse_unless_throwaway(database, Settings().postgres_host)
     if database == REAL_DB:
-        sys.exit("Refusing to run against the real database; use a throwaway one.")
+        sys.exit(f"POSTGRES_DB is {database} itself, so there is no real prompt bank to copy; unset it.")
     os.environ["POSTGRES_DB"] = database
     os.environ.setdefault("MEDIA_SIGNING_SECRET", "chat-simulator-only")
     if not os.environ.get("PUBLIC_BASE_URL") and not Settings().public_base_url:
@@ -43,7 +52,10 @@ def _configure(database: str) -> None:
 def _parse() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--as", dest="participant_id", required=True, help="participant ID to chat as, e.g. P0006")
-    parser.add_argument("--database", default="speech_collector_test")
+    parser.add_argument("--database", default=THROWAWAY_DB, help=f"only {THROWAWAY_DB} is accepted")
+    parser.add_argument(
+        "--channel", choices=("twilio", "meta"), default="twilio", help="which WhatsApp provider to imitate"
+    )
     parser.add_argument("--reset", action="store_true", help="empty the database and set it up again")
     return parser.parse_args()
 
@@ -59,12 +71,19 @@ from sqlalchemy import create_engine, select, text  # noqa: E402
 from src.config import get_settings  # noqa: E402
 from src.conversation.harness import ChatHarness  # noqa: E402
 from src.storage.db import get_sync_sessionmaker  # noqa: E402
-from src.storage.models import ConversationState, Participant, Prompt  # noqa: E402
+from src.storage.models import (  # noqa: E402
+    ConversationState,
+    Enrollment,
+    Participant,
+    Prompt,
+)
 
 FAKE_PHONE_PREFIX = "+1555010"  # fictional range
 TABLES = (
-    "outbound_messages, conversation_state, assignments, sessions, recordings,"
-    " inbound_messages, participants, prompts"
+    "calibration_clip_checks, calibration_clips, calibration_state, qc_human_reviews, qc_results,"
+    " transcripts, asr_batches, outbound_messages, conversation_state, assignments, sessions,"
+    " recordings, inbound_messages, enrollment_activations, enrollments, participants,"
+    " prompt_retirements, prompts"
 )
 PROMPT_COLUMNS = (
     "prompt_id", "prompt_type", "text", "normalized_text", "media_path", "media_content_type",
@@ -82,14 +101,15 @@ def _fake_phone(participant_id: str) -> str:
 
 
 def reset(participant_id: str) -> None:
-    real = create_engine(get_settings().sync_database_url.set(database=REAL_DB))
-    with real.connect() as connection:
-        connection.execute(text("SET TRANSACTION READ ONLY"))
-        prompts = connection.execute(
-            select(*(getattr(Prompt, column) for column in PROMPT_COLUMNS))
-        ).mappings().all()
-    real.dispose()
     with get_sync_sessionmaker()() as db:
+        refuse_unless_connected_to_throwaway(db)
+        real = create_engine(get_settings().sync_database_url.set(database=REAL_DB))
+        with real.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            prompts = connection.execute(
+                select(*(getattr(Prompt, column) for column in PROMPT_COLUMNS))
+            ).mappings().all()
+        real.dispose()
         db.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY"))
         db.execute(Prompt.__table__.insert(), [dict(row) for row in prompts])
         db.add(
@@ -104,12 +124,15 @@ def reset(participant_id: str) -> None:
                 source_file="chat-simulator",
             )
         )
+        db.flush()
+        db.add(Enrollment(participant_id=participant_id, study="main", round="simulator", status="active"))
         db.commit()
     print(f"Reset {ARGS.database}: {len(prompts)} prompts copied, fake participant {participant_id}.")
 
 
 def _check(participant_id: str) -> str:
     with get_sync_sessionmaker()() as db:
+        refuse_unless_connected_to_throwaway(db)
         if db.scalar(text("SELECT to_regclass('conversation_state')")) is None:
             sys.exit(f"Run: POSTGRES_DB={ARGS.database} uv run alembic upgrade head")
         participant = db.scalar(select(Participant).where(Participant.participant_id == participant_id))
@@ -130,6 +153,8 @@ def _print_bot(sent: list) -> None:
         print(header, lines[0])
         for line in lines[1:]:
             print("    " + line if line else "")
+        for _, title, description in message.options:
+            print(f"    [{title}]" + (f" {description}" if description else ""))
     print()
 
 
@@ -151,6 +176,12 @@ def run(chat: ChatHarness, participant_id: str, line: str) -> bool:
             print("usage: voice <seconds> [reply|dup]")
             return True
         sent = chat.voice(seconds, reply="reply" in words[2:], duplicate="dup" in words[2:])
+    elif command == "tap" and len(words) >= 2:
+        title = line.strip()[4:].strip()
+        if title not in chat.options:
+            print(f"no button or list row called {title!r}; so far: {', '.join(chat.options) or 'none'}")
+            return True
+        sent = chat.tap(title)
     elif command == "wait" and len(words) == 2:
         chat.advance(hours=float(words[1]))
         print(f"(clock: {chat.now:%Y-%m-%d %H:%M} UTC)\n")
@@ -173,7 +204,7 @@ def main() -> None:
     if ARGS.reset:
         reset(participant_id)
     phone = _check(participant_id)
-    chat = ChatHarness(phone, start=datetime.now(UTC))
+    chat = ChatHarness(phone, start=datetime.now(UTC), provider=ARGS.channel)
     print(f"Chatting as {participant_id} on {ARGS.database}. Type 'quit' to stop.\n")
     interactive = sys.stdin.isatty()
     for line in sys.stdin if not interactive else iter(lambda: input("you: "), None):

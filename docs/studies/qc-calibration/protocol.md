@@ -3,7 +3,7 @@
 This protocol describes how the staged clips for Stage 1 of the QC calibration study were recorded.
 Speakers recorded controlled Chichewa clips under ten audio conditions through the study mode of the
 WhatsApp bot. The requested recording condition is metadata, not a quality label: whether a clip is
-usable is decided later by raters ({doc}`labelling methodology <labelling-methodology>`).
+usable is decided later by raters ([labelling methodology](labelling-methodology.md)).
 
 ## Speakers
 
@@ -16,10 +16,9 @@ usable is decided later by raters ({doc}`labelling methodology <labelling-method
 - Working files and logs use participant IDs only, never names or phone numbers.
 
 The planned and actual samples are described in the
-{doc}`recording methodology <recording-methodology>`.
+[recording methodology](recording-methodology.md).
 
-(table-1-recording-conditions)=
-## Table 1. Recording conditions
+## Table 1. Recording conditions {#table-1-recording-conditions}
 
 | Code | Condition | Setup given to speakers | Clips per speaker |
 |---|---|---|---:|
@@ -81,4 +80,4 @@ Study clips are excluded from production totals, lifetime minutes, prompt covera
 exports.
 
 Raters never see the condition or task: clips are exported for labelling under random IDs
-({doc}`labelling setup <labelling-setup>`).
+([labelling setup](labelling-setup.md)).

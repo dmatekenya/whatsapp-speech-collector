@@ -36,6 +36,11 @@ QC_TIER3_REASONS = ("wrong_sentence", "no_speech", "noise", "unclear", "not_own_
 QC_FINAL_LABELS = ("bronze", "silver", "gold", "rejected")
 SESSION_STATUSES = ("active", "completed", "paused", "abandoned")
 ASSIGNMENT_STATUSES = ("sent", "recorded", "accepted", "rejected", "expired", "skipped")
+# contributor: they tapped or typed Skip; retake_limit: automatic, after too many failed retakes.
+SKIP_SOURCES = ("contributor", "retake_limit")
+SKIP_CATEGORIES = ("prompt_problem", "sensitive", "personal_fit", "other")
+# Which rule of config skipping.retirement retired a prompt.
+RETIREMENT_RULES = ("skips", "all_reasons")
 # "inactive" is kept for rows imported before paused/completed existed.
 PARTICIPANT_STATUSES = ("active", "inactive", "paused", "completed", "withdrawn")
 CONVERSATION_STATES = ("idle", "awaiting_ready", "in_session", "awaiting_continue", "awaiting_stop_confirm")
@@ -418,7 +423,21 @@ class Assignment(Base):
     __table_args__ = (
         CheckConstraint(_in_check("status", ASSIGNMENT_STATUSES), name="ck_assignments_status"),
         UniqueConstraint("participant_id", "prompt_id", name="uq_assignments_participant_prompt"),
-        UniqueConstraint("session_id", "position", name="uq_assignments_session_position"),
+        # A contributor skip frees its place: the replacement prompt has the same position.
+        Index(
+            "uq_assignments_session_position",
+            "session_id",
+            "position",
+            unique=True,
+            postgresql_where=sql_text("skip_source IS DISTINCT FROM 'contributor'"),
+        ),
+        CheckConstraint(_in_check("skip_source", SKIP_SOURCES), name="ck_assignments_skip_source"),
+        CheckConstraint(_in_check("skip_category", SKIP_CATEGORIES), name="ck_assignments_skip_category"),
+        CheckConstraint(
+            "skip_source IS DISTINCT FROM 'contributor' OR (status = 'skipped' AND skip_reason IS NOT NULL"
+            " AND skip_category IS NOT NULL AND skipped_at IS NOT NULL)",
+            name="ck_assignments_contributor_skip_complete",
+        ),
         Index("ix_assignments_prompt_status", "prompt_id", "status"),
         Index("ix_assignments_participant_status", "participant_id", "status"),
     )
@@ -446,6 +465,44 @@ class Assignment(Base):
     # The caption/wrapper variant used when the prompt was sent (index into
     # the message catalog's list, e.g. prompt.image_caption); None for single texts.
     message_variant: Mapped[int | None]
+    # Set when status is skipped. Reason (a key in config skipping.reasons) and
+    # category only for contributor skips; skipped_at is null for old rows.
+    skip_reason: Mapped[str | None] = mapped_column(Text)
+    skip_category: Mapped[str | None] = mapped_column(Text)
+    skip_source: Mapped[str | None] = mapped_column(Text)
+    skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PromptRetirement(Base):
+    """A prompt made inactive because many speakers skipped it (src/tasks/retirement.py).
+
+    The prompt counts as retired until reactivated_at is set; rows are never deleted.
+    """
+
+    __tablename__ = "prompt_retirements"
+    __table_args__ = (
+        CheckConstraint(_in_check("rule", RETIREMENT_RULES), name="ck_prompt_retirements_rule"),
+        Index(
+            "uq_prompt_retirements_open",
+            "prompt_id",
+            unique=True,
+            postgresql_where=sql_text("reactivated_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    prompt_id: Mapped[str] = mapped_column(Text, ForeignKey("prompts.prompt_id"), nullable=False, index=True)
+    rule: Mapped[str] = mapped_column(Text, nullable=False)
+    # Distinct speakers when it was retired, without test participants: skips for a prompt problem, sensitive or
+    # other reason; skips for a personal-fit reason; and everyone it was sent to.
+    skip_speakers: Mapped[int] = mapped_column(nullable=False)
+    personal_fit_speakers: Mapped[int] = mapped_column(nullable=False)
+    offered_speakers: Mapped[int] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    reactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)  # why it was reactivated
 
 
 # ============
@@ -498,7 +555,7 @@ class OutboundMessage(Base):
     inbound_message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("inbound_messages.id"), index=True
     )
-    purpose: Mapped[str] = mapped_column(Text, nullable=False)  # "reply", "reply_media"
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)  # "reply", "reply_media", "reply_skip"
     # Order within one turn: a long text goes before its image.
     sequence: Mapped[int] = mapped_column(nullable=False, server_default=sql_text("1"))
     # [{"key": "welcome.first_time", "variant": null}, {"key": "prompt.image_caption", "variant": 2}]
@@ -507,7 +564,8 @@ class OutboundMessage(Base):
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
     media_prompt_id: Mapped[str | None] = mapped_column(Text, ForeignKey("prompts.prompt_id"))
-    # The prompt this message carries, so the send job can mark it sent.
+    # The prompt this message carries, so the send job can mark it sent and a swipe-reply
+    # onto any copy finds it. Also set on a picture's separate Skip message (reply_skip).
     assignment_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("assignments.id"))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     # The channel it is sent on: the inbound message's channel ("twilio" or "meta").

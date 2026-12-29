@@ -7,7 +7,9 @@
 Prompts already in the bank (same normalized text, or for images the same
 file bytes) are reported and skipped by default. For text prompts, --sync
 activates matches, updates their domain and review attributes, and deactivates
-active prompts outside the approved CSV, excluding protected IDs.
+active prompts outside the approved CSV, excluding protected IDs. Prompts
+retired because speakers skipped them stay inactive: they are listed in the
+report and in <name>_retired.csv (scripts/reactivate_prompt.py brings one back).
 
 Valid rows are imported and invalid ones skipped (in one transaction); the
 rejected rows are written to <name>_rejected.csv with a rejection_reason

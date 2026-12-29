@@ -1,7 +1,6 @@
 # Release verification and rollback
 
-(staging-on-the-droplet)=
-## Staging on the droplet
+## Staging on the droplet {#staging-on-the-droplet}
 
 Use a separate checkout of the reviewed candidate and a fresh staging database.
 Copy `.env.staging.example` to `.env.staging` and set a dedicated database
@@ -88,8 +87,7 @@ ID. Join `recordings` by the audio message's inbound ID and verify `status =
 'stored'`, a populated `wav_path` and an `enrollment_id` belonging to the
 fixture participant. Inspect the worker logs if a job is still pending or failed.
 
-(production-post-deploy-checklist)=
-## Production post-deploy checklist
+## Production post-deploy checklist {#production-post-deploy-checklist}
 
 1. Confirm the release commit in `/health` and successful migration in
    `docker compose logs migrate`. Verify the registered handset maps to the
@@ -165,8 +163,7 @@ C3 sequence from the handset on the production WhatsApp number. Verify the
 results in the database, then resume its previous main enrollment if it is
 still in the study.
 
-(roll-back-by-reverting-the-merge)=
-### Roll back by reverting the merge
+### Roll back by reverting the merge {#roll-back-by-reverting-the-merge}
 
 Pause study traffic and resume the main enrollment for participants in the
 study before reverting. Create a rollback branch from current `origin/main`.

@@ -11,8 +11,8 @@ or coverage; their minutes count toward their own target like any other type.
 Each task type is shown with its speech_type (scripted or spontaneous, from
 the config), and minutes are also summed per speech type.
 
-Runs in one transaction on a throwaway database (speech_collector_test by
-default) that is always rolled back: nothing is kept. Your real prompt bank is
+Runs in one transaction on the local throwaway database speech_collector_test
+(any other is refused) that is always rolled back: nothing is kept. Your real prompt bank is
 read (read-only) and copied in, so coverage reflects the real prompts; the
 participants and recordings are fake. A fake clock lets ignored prompts
 expire. The real database's participants and recordings are never touched.
@@ -31,6 +31,11 @@ from sqlalchemy.orm import Session
 
 from src.config import get_settings
 from src.storage.models import Assignment, InboundMessage, Participant, Prompt, Recording
+from src.storage.throwaway import (
+    THROWAWAY_DB,
+    refuse_unless_connected_to_throwaway,
+    refuse_unless_throwaway,
+)
 from src.tasks.bank import (
     HOLDING_STATUSES,
     assign_next_prompt,
@@ -47,8 +52,10 @@ from src.tasks.config import CollectionConfig, get_collection_config
 START = datetime(2026, 11, 2, 8, 0, tzinfo=UTC)
 PROMPT_COLUMNS = ("prompt_id", "prompt_type", "text", "normalized_text", "flags", "active", "source_file")
 SIM_TABLES = (
-    "outbound_messages, conversation_state, assignments, sessions, recordings,"
-    " inbound_messages, participants, prompts"
+    "calibration_clip_checks, calibration_clips, calibration_state, qc_human_reviews, qc_results,"
+    " transcripts, asr_batches, outbound_messages, conversation_state, assignments, sessions,"
+    " recordings, inbound_messages, enrollment_activations, enrollments, participants,"
+    " prompt_retirements, prompts"
 )
 
 
@@ -354,12 +361,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--participants", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--database", default="speech_collector_test", help="throwaway database to use")
+    parser.add_argument("--database", default=THROWAWAY_DB, help=f"only {THROWAWAY_DB} is accepted")
     parser.add_argument("--per-participant", type=float, help="minutes per participant (default: from the config)")
     args = parser.parse_args()
 
+    refuse_unless_throwaway(args.database, get_settings().postgres_host)
     if args.database == get_settings().postgres_db:
-        parser.error("refusing to simulate in the real database; use a throwaway one")
+        parser.error(f"POSTGRES_DB is {args.database} itself, so there is no real prompt bank to copy; unset it")
     engine = create_engine(_database_url(args.database))
     config = get_collection_config()
     if args.per_participant is not None:
@@ -370,6 +378,7 @@ def main() -> None:
     rng = random.Random(args.seed)
 
     with engine.connect() as connection:
+        refuse_unless_connected_to_throwaway(connection)
         if connection.scalar(text("SELECT to_regclass('assignments')")) is None:
             sys.exit(
                 f"{args.database} has no task bank tables; run "

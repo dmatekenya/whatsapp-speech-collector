@@ -211,7 +211,7 @@ The appearance and availability of recording controls may vary by device and Wha
 
 Read the complete sentence exactly as written, at a natural pace. Do not add greetings or comments, change words or translate the sentence.
 
-Good: Read every written word, using your usual accent. Pause naturally at punctuation. Avoid: Replacing a word with a synonym; saying “the sentence is…” before reading; or skipping a difficult word. Ask your supervisor about unclear text.
+Good: Read every written word, using your usual accent. Pause naturally at punctuation. Avoid: Replacing a word with a synonym; saying “the sentence is…” before reading; or leaving out a difficult word. If you can’t read the sentence as written, skip it (see “Skipping a Prompt”).
 
 #### B. Describing Pictures
 
@@ -266,6 +266,28 @@ When you send Hi, Tiyankhuleni shows your progress and the next task, and asks w
 ![WhatsApp recording instructions](images/image1.png)
 
 You can stop at any time. If you come back within 24 hours, you continue where you left off. After more than 24 hours, Tiyankhuleni starts again with a welcome-back message and new prompts.
+
+#### Skipping a Prompt
+
+You can skip a sentence, picture or question that you really can’t record, for example because a sentence has a spelling mistake, a picture is unclear or a question is too personal.
+
+1.  Tap **Skip** under the prompt. If you don’t see the button, type **skip**.
+
+2.  Choose the reason that fits best. To keep the prompt after all, choose **Back**, or just send your voice note.
+
+3.  Tiyankhuleni sends you another prompt. The one you skipped does not come back to you.
+
+- You can skip up to **3 prompts in each session**. After that the Skip button no longer appears until your next session.
+
+- A skipped prompt does not count towards your target, and nothing is taken away from your minutes.
+
+- Give the true reason. It helps us correct or remove bad prompts.
+
+- Skipping is for prompts you can’t record. It is not a way to avoid a topic because it is less interesting or takes more effort. Supervisors see how often prompts are skipped and may ask you about it.
+
+- Free speech has nothing to skip: choose any topic you like.
+
+#### Replacing a Recording
 
 To replace a recording: swipe right on Tiyankhuleni’s prompt to reply to it, then record a new voice note. Tiyankhuleni uses the new one. Deleting a voice note in WhatsApp does not remove it, because Tiyankhuleni is not told about deletions.
 

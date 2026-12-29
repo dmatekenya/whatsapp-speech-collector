@@ -23,6 +23,7 @@ relative to a configurable root. Schema changes are made only through Alembic mi
 | `prompts` | Sentences, conversation starters and images | `prompt_id` (`S00001`, `C0001`, `I0001`) | No |
 | `sessions` | One sitting of recording by one participant | `id` | No |
 | `assignments` | Every prompt sent to a participant | `id` | No |
+| `prompt_retirements` | Prompts made inactive because many speakers skipped them, and their reactivation | `id` | No |
 | `conversation_state` | Where each participant is in the conversation with the bot | `participant_id` | No |
 | `outbound_messages` | Every message the bot sends, and its delivery status | `id` | **Yes** (bodies can contain first names) |
 | `asr_batches` | One row per run of the ASR batch (Modal transcription) | `id` | No |
@@ -52,7 +53,6 @@ restricted metadata CSV. Add `--blind` to export opaque WAV filenames and a
 shuffled rater CSV. Keep the adjacent `.key.csv` outside the material sent to
 raters. Neither export includes names or phone numbers.
 
-
 ### Calibration review
 
 `calibration_review_clips` projects calibration attempts and the latest study
@@ -74,7 +74,7 @@ view columns and insert format.
 
 ## How they connect
 
-```{mermaid}
+```mermaid
 erDiagram
   PARTICIPANTS ||--o{ INBOUND_MESSAGES : sends
   INBOUND_MESSAGES ||--o| RECORDINGS : "voice note becomes"
@@ -249,7 +249,7 @@ Everything a participant can be asked to respond to, loaded with `scripts/import
 | `attributes` | JSONB | Optional columns (license, notes); images: `batch`, `original_name` |
 | `flags` | JSONB | e.g. `{"length": "short"}`, `{"joined_lines": true}`, `{"all_caps": true}` |
 | `source_file` | text | Batch file or folder it was imported from |
-| `active` | bool | Inactive prompts are never assigned but keep their history |
+| `active` | bool | Inactive prompts are never assigned but keep their history. Also set to false when many speakers skip the prompt (`prompt_retirements`) |
 | `created_at` | timestamptz | |
 
 ### sessions
@@ -279,18 +279,37 @@ expiry, retakes, minutes) works the same.
 | `participant_id` | FK → participants | Unique with `prompt_id`: nobody gets the same prompt twice |
 | `prompt_id` | FK → prompts, nullable | Null for unprompted types (`free_speech`) |
 | `prompt_type` | text | The task type, including `free_speech` |
-| `session_id` | FK → sessions | Unique with `position` |
-| `position` | int | 1…session size ("Sentence 4 of 10") |
+| `session_id` | FK → sessions | Unique with `position`, leaving out contributor skips (partial index `uq_assignments_session_position`) |
+| `position` | int | 1…session size ("Sentence 4 of 10"). A prompt the contributor skipped and its replacement have the same position |
 | `prompt_text_snapshot` | text, nullable | Exactly what was sent; the reference text for the faithfulness check |
 | `status` | text | `sent` → `recorded` → `accepted` / `rejected`, or `expired`, `skipped` |
-| `outbound_message_sid` | text, indexed | Provider ID of the message carrying the prompt (Twilio SID or Meta wamid); matches swipe-replies, but only from the same channel (checked against `outbound_messages.channel` and `provider_message_id`) |
+| `outbound_message_sid` | text, indexed | Provider ID of the latest message carrying the prompt (Twilio SID or Meta wamid). Swipe-replies are matched through `outbound_messages` instead (`assignment_id`, `channel`, `provider_message_id`), so any copy sent finds the prompt |
 | `retake_count` | int | |
 | `sent_at`, `expires_at`, `answered_at` | timestamptz | Unanswered assignments expire after `assignment_expiry_hours` |
 | `recording_id` | FK → recordings, nullable | The newest recording that answered it and wasn't rejected (failed attempts link to the assignment but don't replace this) |
 | `message_variant` | int, nullable | Which caption/wrapper variant was used when the prompt was sent (index into the catalog list, e.g. `prompt.image_caption`) |
+| `skip_source` | text, nullable | For `skipped`: `contributor` (they chose Skip) or `retake_limit` (automatic, after too many failed retakes; all skips from before migration `a6d3f8b1c920`) |
+| `skip_reason`, `skip_category` | text, nullable | Contributor skips only: a reason key from `skipping.reasons` in `config/assignment_settings.yaml`, and its category then: `prompt_problem`, `sensitive`, `personal_fit`, `other` |
+| `skipped_at` | timestamptz, nullable | Null for skips from before migration `a6d3f8b1c920` |
 
 Coverage of a prompt = its accepted + recorded + unexpired sent assignments; it stops being
 assigned at `speakers_per_prompt` (see `config/assignment_settings.yaml`).
+
+### prompt_retirements
+
+One row each time a prompt is made inactive because many speakers skipped it (rules: `skipping.retirement`
+in `config/assignment_settings.yaml`; code: `src/tasks/retirement.py`). A prompt counts as retired while it
+has a row without `reactivated_at`, at most one at a time. `scripts/import_prompts.py --sync` leaves retired
+prompts inactive; `scripts/reactivate_prompt.py` brings one back. Rows are never deleted.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint, PK | |
+| `prompt_id` | FK → prompts | |
+| `rule` | text | `skips` (enough speakers with a prompt-problem, sensitive or other reason) or `all_reasons` (enough speakers with any reason, personal fit included, and a large enough share of those offered it) |
+| `skip_speakers`, `personal_fit_speakers`, `offered_speakers` | int | Different speakers when it was retired, without test participants: who skipped it for each kind of reason, and whom it was sent to. Since the last reactivation, if there was one |
+| `created_at` | timestamptz | When it was retired |
+| `reactivated_at`, `note` | timestamptz, text, nullable | When and why it was made active again; earlier skips no longer count |
 
 ### conversation_state
 
@@ -309,7 +328,7 @@ per-sender advisory lock, in the same transaction as the reply's `outbound_messa
 |---|---|---|
 | `participant_id` | FK → participants, PK | |
 | `state` | text | `idle`, `awaiting_ready`, `in_session`, `awaiting_continue`, `awaiting_stop_confirm` |
-| `context` | JSONB | e.g. `offered_task_type`, `previous_state` (to return to after a cancelled STOP), `welcomed`, `instructions_seen` (`general` and one per task type), `session_id` |
+| `context` | JSONB | e.g. `offered_task_type`, `previous_state` (to return to after a cancelled STOP), `welcomed`, `instructions_seen` (`general` and one per task type), `session_id`, `skip_menu` (the open numbered reason list, Twilio only) |
 | `updated_at` | timestamptz | |
 
 ### outbound_messages
@@ -323,12 +342,13 @@ recipient's number isn't stored here; it comes from the inbound message being an
 | `id` | bigint, PK | |
 | `participant_id` | FK → participants, nullable | Null for replies to unregistered numbers |
 | `inbound_message_id` | FK → inbound_messages | The message being answered. Unique with `purpose`: a retried job never sends the same reply twice |
-| `purpose` | text | `reply`; `reply_media` when an image prompt's caption is too long and the text goes first; `template:<name>` for a template message (e.g. `template:registration_welcome`), which answers nothing: no `inbound_message_id`, sent to the registered number, exempt from the 24-hour check; its template, language and values are in `message_keys` |
+| `purpose` | text | `reply`; `reply_media` when an image prompt's caption is too long and the text goes first; `reply_prompt`, the same for a text prompt with a Skip button; `reply_skip`, the short message with the Skip button after a picture; `template:<name>` for a template message (e.g. `template:registration_welcome`), which answers nothing: no `inbound_message_id`, sent to the registered number, exempt from the 24-hour check; its template, language and values are in `message_keys` |
 | `sequence` | int | Order within one turn; each message sent queues the next |
 | `message_keys` | JSONB | Catalog keys used, with variant indexes: `[{"key": "prompt.image_caption", "variant": 2}, …]` |
 | `body` | text | Exactly what was sent (or the image caption) |
 | `media_prompt_id` | FK → prompts, nullable | Image prompts: sent as media via a signed `/media/prompts/{token}` URL |
-| `assignment_id` | FK → assignments, nullable | The prompt this message carries; marked sent with the provider message ID |
+| `assignment_id` | FK → assignments, nullable | The prompt this message carries; marked sent with the provider message ID. Also set on `reply_skip`, so a swipe onto either message finds the picture |
+| `interactive` | JSONB, nullable | Meta buttons or list sent with the body: the Skip button and reason list, and the QC calibration study's menus |
 | `status` | text | `pending` → `sent` → `delivered` → `read`, or `failed` (Twilio: status callbacks to `POST /whatsapp/status`; Meta: `statuses` in `POST /webhooks/meta`), or `skipped_window`: not sent because the participant's last message on this channel is older than `reply_window_hours` (default 23.5), or refused for that reason (Meta 131047, Twilio 63016). Neither `failed` nor `skipped_window` is retried once set, and the rest of the same reply gets the same status |
 | `channel` | text | `twilio` or `meta`: the channel of the inbound message being answered, and the one it is sent on |
 | `provider_message_id` | text, nullable | Twilio SID or Meta wamid once sent. Unique with `channel` |

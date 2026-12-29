@@ -27,6 +27,8 @@ keywords:
   progress: ["progress", "status"]
   help: ["help", "thandizo"]
   stop: ["stop", "siyani"]
+  # Skips the open prompt. Can't be a number or a word used above (checked at startup).
+  skip: ["skip"]
 
 # ==========
 # TASK NAMES
@@ -134,6 +136,85 @@ prompt:
     - "Voice note {n} of {session_size}: tell me about anything you like. For example, a story you have heard or something that happened to you."
     - "Voice note {n} of {session_size}: tell me about anything you like. For example, a food, game or song you enjoy."
   retake_ack: "✅ Got it. Here it is again:"
+
+# =================
+# SKIPPING A PROMPT
+# =================
+# Rules, reason keys and categories: skipping in config/assignment_settings.yaml. WhatsApp's limits
+# (checked at startup): button labels 20 characters, reason titles 24, descriptions 72.
+skip:
+  button: "Skip"
+  # Sent after a picture, with the Skip button (config image_button: separate).
+  picture_ask: "Skip this picture?"
+  reason_ask: "Why would you like to skip this one?"
+  reasons_button: "Choose a reason"
+  # Where there are no buttons (Twilio): the question, then reason_line once per reason and Back.
+  reason_ask_numbered: "Why would you like to skip this one? Reply with a number:"
+  reason_line: "{number}. {title}: {description}"
+  back:
+    title: "Back"
+    description: "Don't skip, show it to me again"
+  # Prepended to the next prompt, like prompt.ack_prefix.
+  ack: "👍 Skipped. "
+  cap_reached: "You've used your {max_skips} skips for this session. Please record this one in a voice note."
+  not_current: "That one is already done. Here is the one to record now:"
+  already_skipped: "You skipped that one, so I can't use this recording. Here is the one to record now:"
+  continue_ask: |
+    👍 Skipped. There are no more {task_name} tasks for you right now.
+    You have now recorded {total_done} of {total_target} minutes.
+    Next up: *{next_task_name}*. Reply *1* to continue now or *2* for later.
+  # Added to the help message.
+  help_line: "To skip something you can't record, send *SKIP* (up to {max_skips} times per session)."
+  # One entry per reason key in the config.
+  reasons:
+    sentence:
+      spelling:
+        title: "Spelling mistake"
+        description: "A word is misspelt or the sentence has a typing error"
+      hard_to_read:
+        title: "Hard to read"
+        description: "Words I can't read or pronounce well"
+      not_understood:
+        title: "Don't understand it"
+        description: "I don't know what the sentence means"
+      sensitive:
+        title: "Sensitive topic"
+        description: "I'm not comfortable reading this"
+      other:
+        title: "Other reason"
+        description: "Something else"
+    image:
+      unclear:
+        title: "Picture is unclear"
+        description: "Too dark, blurry or small to see well"
+      cant_tell:
+        title: "Can't tell what it is"
+        description: "I don't know what the picture shows"
+      not_familiar:
+        title: "Not familiar to me"
+        description: "Not something I know enough to talk about"
+      sensitive:
+        title: "Sensitive picture"
+        description: "I'm not comfortable talking about this"
+      other:
+        title: "Other reason"
+        description: "Something else"
+    conversation_starter:
+      not_understood:
+        title: "Don't understand it"
+        description: "I don't understand what the question asks"
+      dont_know_topic:
+        title: "Don't know the topic"
+        description: "I don't know enough about this to answer"
+      not_relevant:
+        title: "Not relevant to me"
+        description: "The question doesn't fit my life"
+      too_personal:
+        title: "Too personal"
+        description: "I'm not comfortable answering this"
+      other:
+        title: "Other reason"
+        description: "Something else"
 
 # =======
 # SESSION

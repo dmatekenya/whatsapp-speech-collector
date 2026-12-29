@@ -14,9 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from src.channels.base import META, TWILIO
+from src.channels.meta import MetaChannel, to_wa_id
 from src.channels.twilio import TwilioChannel
 from src.conversation.engine import respond
-from src.conversation.outbound import send_outbound
+from src.conversation.outbound import SKIP_PURPOSE, send_outbound
 from src.storage.db import get_sync_sessionmaker
 from src.storage.audio import apply_audio_origin, apply_length_flag
 from src.storage.duplicates import relink_duplicates
@@ -34,6 +36,8 @@ class Sent:
     prompt_id: str | None  # set for image messages
     media_url: str | None
     sid: str
+    # Buttons or list rows, as (id, title, description); Meta only.
+    options: tuple[tuple[str, str, str], ...] = ()
 
     @property
     def is_image(self) -> bool:
@@ -44,11 +48,22 @@ class Sent:
         return header + self.body
 
 
+def _options(interactive: dict | None) -> tuple[tuple[str, str, str], ...]:
+    if not interactive:
+        return ()
+    action = interactive["action"]
+    if interactive["type"] == "button":
+        return tuple((b["reply"]["id"], b["reply"]["title"], "") for b in action["buttons"])
+    return tuple((r["id"], r["title"], r.get("description", "")) for s in action["sections"] for r in s["rows"])
+
+
 class RecordingChannel(TwilioChannel):
-    """Parses like Twilio; sends into a list and returns fake message SIDs."""
+    """Parses like Twilio; sends into a list and returns fake message SIDs.
+    Buttons and lists go through Meta's adapter, which checks WhatsApp's limits."""
 
     def __init__(self) -> None:
         super().__init__(FAKE_ACCOUNT, "fake-token", "+10000000000")
+        self._meta = MetaChannel(None, None, sends_disabled=True)
         self.sent: list[tuple[str, str, str | None, str | None]] = []  # (sid, to, body, url)
 
     def _fake_sid(self) -> str:
@@ -67,9 +82,31 @@ class RecordingChannel(TwilioChannel):
         return sid
 
 
+    def send_reply_buttons(self, to: str, body: str, action: dict, image_url: str | None = None) -> str:
+        sid = self._meta.send_reply_buttons(to, body, action, image_url)
+        self.sent.append((sid, to, body, image_url))
+        return sid
+
+    def send_interactive_list(self, to: str, body: str, action: dict) -> str:
+        sid = self._meta.send_interactive_list(to, body, action)
+        self.sent.append((sid, to, body, None))
+        return sid
+
+
 class ChatHarness:
-    def __init__(self, phone_number: str, channel: RecordingChannel | None = None, start: datetime | None = None) -> None:
+    """provider: whose messages to imitate, "twilio" or "meta" (which has buttons)."""
+
+    def __init__(
+        self,
+        phone_number: str,
+        channel: RecordingChannel | None = None,
+        start: datetime | None = None,
+        provider: str = TWILIO,
+    ) -> None:
         self.phone_number = phone_number
+        self.provider = provider
+        # Title -> (id, kind) of the latest button or list row with that title.
+        self.options: dict[str, tuple[str, str]] = {}
         self.channel = channel or RecordingChannel()
         self.now = start or datetime.now(UTC)
         self.last_prompt_sid: str | None = None
@@ -82,8 +119,19 @@ class ChatHarness:
     # ========
     # MESSAGES
     # ========
-    def text(self, body: str) -> list[Sent]:
-        return self._turn("SM", {"Body": body, "NumMedia": "0"}, "text")
+    def text(self, body: str, reply_to: str | None = None) -> list[Sent]:
+        payload = {"Body": body, "NumMedia": "0"}
+        if reply_to:
+            payload["OriginalRepliedMessageSid"] = reply_to
+        return self._turn("SM", payload, "text")
+
+    def tap(self, title: str) -> list[Sent]:
+        """Tap a button or list row by its title (the latest one sent with that title)."""
+        reply_id, kind = self.options[title]
+        return self.tap_id(reply_id, title, kind)
+
+    def tap_id(self, reply_id: str, title: str = "x", kind: str = "button_reply") -> list[Sent]:
+        return self._turn("SM", {"interactive": {"type": kind, kind: {"id": reply_id, "title": title}}}, "text")
 
     def voice(
         self,
@@ -123,13 +171,17 @@ class ChatHarness:
         active_seconds: float | None = None,
     ) -> str:
         sid = f"{prefix}{uuid.uuid4().hex}"
-        payload = {"MessageSid": sid, "From": f"whatsapp:{self.phone_number}", **payload}
+        if self.provider == META:
+            payload = self._meta_payload(sid, payload)
+        else:
+            payload = {"MessageSid": sid, "From": f"whatsapp:{self.phone_number}", **payload}
         if payload.get("NumMedia") == "1":
             payload["MediaUrl0"] = f"https://api.twilio.com/2010-04-01/Accounts/{FAKE_ACCOUNT}/Messages/{sid}/Media/ME{uuid.uuid4().hex}"
         with self.factory() as db:
             participant = db.scalar(select(Participant).where(Participant.phone_number == self.phone_number))
             message = InboundMessage(
                 message_sid=sid,
+                channel=self.provider,
                 sender=self.phone_number,
                 message_type=message_type,
                 raw_payload=payload,
@@ -158,6 +210,24 @@ class ChatHarness:
             db.commit()
         return sid
 
+    def _meta_payload(self, sid: str, payload: dict) -> dict:
+        """The same message as Meta's webhook would deliver it."""
+        message = {"id": sid, "from": to_wa_id(self.phone_number), "timestamp": str(int(self.now.timestamp()))}
+        content_type = payload.get("MediaContentType0", "")
+        if "interactive" in payload:
+            message |= {"type": "interactive", "interactive": payload["interactive"]}
+        elif content_type:
+            kind = content_type.split("/")[0]
+            kind = kind if kind in ("audio", "image", "video") else "document"
+            message |= {"type": kind, kind: {"id": uuid.uuid4().hex, "mime_type": content_type}}
+            if kind == "audio":
+                message["audio"]["voice"] = True
+        else:
+            message |= {"type": "text", "text": {"body": payload["Body"]}}
+        if payload.get("OriginalRepliedMessageSid"):
+            message["context"] = {"id": payload["OriginalRepliedMessageSid"]}
+        return {"message": message, "metadata": {}}
+
     def _turn(
         self,
         prefix: str,
@@ -179,10 +249,15 @@ class ChatHarness:
             ).all()
         urls = {sent_sid: url for sent_sid, _, _, url in self.channel.sent}
         sent = [
-            Sent(row.id, row.body, row.media_prompt_id, urls.get(row.provider_message_id), row.provider_message_id or "")
+            Sent(
+                row.id, row.body, row.media_prompt_id, urls.get(row.provider_message_id), row.provider_message_id or "",
+                _options(row.interactive),
+            )
             for row in rows
         ]
         for row in rows:
-            if row.assignment_id is not None and row.provider_message_id:
+            kind = "list_reply" if row.interactive and row.interactive["type"] == "list" else "button_reply"
+            self.options.update({title: (reply_id, kind) for reply_id, title, _ in _options(row.interactive)})
+            if row.assignment_id is not None and row.provider_message_id and row.purpose != SKIP_PURPOSE:
                 self.last_prompt_sid = row.provider_message_id
         return sent

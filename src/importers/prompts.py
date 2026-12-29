@@ -22,6 +22,7 @@ from src.importers.framework import (
     peek_next_id,
 )
 from src.storage.models import Prompt
+from src.tasks.retirement import retired_prompt_ids
 
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "prompts.yaml"
 
@@ -35,9 +36,9 @@ LETTER_RUNS = re.compile(r"[^\W\d_]+")
 SYNC_ATTRIBUTES = ("topic", "review_id", "text_change")
 
 
-# ============================================================
-# Text rules
-# ============================================================
+# ==========
+# TEXT RULES
+# ==========
 def normalize_domain(value: str, spec: FieldSpec | None = None) -> str:
     """Lowercase, trimmed, spaces to underscores: "Health Care " -> "health_care"."""
     return "_".join(value.lower().split())
@@ -147,9 +148,9 @@ class SentenceRules:
         return normalize_whitespace(normalized).rstrip(TRAILING_PUNCTUATION)
 
 
-# ============================================================
-# Importer
-# ============================================================
+# ========
+# IMPORTER
+# ========
 class PromptImporter(BatchImporter):
     title = "PROMPTS"
     id_column = "prompt_id"
@@ -243,6 +244,7 @@ class PromptImporter(BatchImporter):
 
     def _sync_existing(
         self,
+        session: Session,
         rows_by_key: dict[str, ParsedRow],
         existing: list[Prompt],
         report: ImportReport,
@@ -255,6 +257,7 @@ class PromptImporter(BatchImporter):
             "protected-skipped": 0,
         })
         by_source: Counter[str] = Counter()
+        retired = retired_prompt_ids(session)
         for prompt in existing:
             row = rows_by_key.get(prompt.normalized_text or "")
             if prompt.prompt_id in self.sync_protected_ids:
@@ -264,6 +267,10 @@ class PromptImporter(BatchImporter):
                 by_source[prompt.source_file] += 1
                 if not dry_run:
                     prompt.active = False
+            elif prompt.prompt_id in retired:
+                # Only scripts/reactivate_prompt.py brings these back.
+                report.counts["retired by skips, not reactivated"] += 1
+                report.retired_ids.append(prompt.prompt_id)
             else:
                 status = "matched-already-active" if prompt.active else "matched-and-activated"
                 report.counts[status] += 1
@@ -273,6 +280,7 @@ class PromptImporter(BatchImporter):
                     prompt.attributes = prompt.attributes | {
                         name: row.attributes[name] for name in SYNC_ATTRIBUTES if name in row.attributes
                     }
+        report.retired_ids.sort()
         report.value_counts["source_file (to-deactivate)"] = by_source
 
     def apply(
@@ -288,7 +296,7 @@ class PromptImporter(BatchImporter):
         )
         existing = {p.normalized_text: p for p in existing_prompts}
         if self.sync:
-            self._sync_existing(rows_by_key, existing_prompts, report, dry_run)
+            self._sync_existing(session, rows_by_key, existing_prompts, report, dry_run)
         given_ids = [row.values["prompt_id"] for row in rows if "prompt_id" in row.values]
         by_id = {
             p.prompt_id: p

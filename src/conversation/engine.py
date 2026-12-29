@@ -11,6 +11,11 @@ Tier 1 ends in the turn: the turn's clip leaves it accepted, needs_review or
 rejected (finish_arrival_checks), so a clip still 'pending' is one whose turn
 never finished.
 
+Skipping: a Skip button (Meta) or keyword opens a list of reasons, and a reason
+skips the prompt. Button and row IDs are skip:<assignment>[:<reason or back>],
+so taps on old messages are recognised. Without buttons (Twilio) the list is
+numbered; while it is open its options are kept in context["skip_menu"].
+
 States: idle | awaiting_ready | in_session | awaiting_continue | awaiting_stop_confirm.
 
 After a gap longer than fresh_start_after_hours since the participant's previous
@@ -32,6 +37,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from src.channels.base import META
 from src.channels.base import InboundMessage as ChannelMessage
 from src.channels.factory import get_channel
 from src.config import get_settings
@@ -46,7 +52,7 @@ from src.conversation.states import (  # noqa: F401 - STATES is re-exported
     STATES,
     initial_context,
 )
-from src.conversation.messages import Catalog, Rendered, get_catalog
+from src.conversation.messages import Catalog, Rendered, get_catalog, normalize_reply, skip_option_key
 from src.conversation.outbound import PromptPart, Reply, emit
 from src.logging_config import mask_phone
 from src.registry.enrollments import MAIN, active_enrollment, pause_main_session, received_enrollment
@@ -66,20 +72,25 @@ from src.storage.models import (
 )
 from src.tasks.bank import (
     ANSWERABLE_STATUSES,
+    CONTRIBUTOR,
     assign_next_prompt,
     choose_task_type,
+    contributor_skips,
     end_session,
     expire_stale_assignments,
     find_open_assignment,
+    find_replied_assignment,
     get_active_session,
     handle_response,
     enrollment_limits,
     minutes_recorded,
     record_failed_attempt,
     skip_assignment,
+    skip_by_contributor,
     start_session,
 )
-from src.tasks.config import CollectionConfig, get_collection_config
+from src.tasks.config import SKIP_BACK, CollectionConfig, get_collection_config
+from src.tasks.retirement import retire_if_skipped_enough
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +104,7 @@ FAILED_ATTEMPT_REASONS = {
     "too_long": "too_long",
     "no_speech": "no_speech",
 }
+SKIP_ID = "skip"
 _MEDIA_PROBLEMS = {"image": "image", "video": "video", "document": "document", "other": "other"}
 
 
@@ -273,7 +285,7 @@ class Engine:
         turn.context["instructions_seen"] = seen
         return parts
 
-    def _prompt(self, assignment: Assignment) -> PromptPart:
+    def _prompt(self, turn: Turn, assignment: Assignment) -> PromptPart:
         task_session = self.db.get(TaskSession, assignment.session_id)
         size = task_session.size if task_session else self.config.session_size
         if not self.config.is_prompted(assignment.prompt_type):
@@ -282,14 +294,28 @@ class Engine:
             return PromptPart(assignment, rendered)
         if assignment.prompt_type == "image":
             rendered = self.r("prompt.image_caption", n=assignment.position, session_size=size)
-            return PromptPart(assignment, rendered, media_prompt_id=assignment.prompt_id)
-        rendered = self.r(
-            f"prompt.{assignment.prompt_type}",
-            n=assignment.position,
-            session_size=size,
-            text=assignment.prompt_text_snapshot or "",
+            part = PromptPart(assignment, rendered, media_prompt_id=assignment.prompt_id)
+        else:
+            rendered = self.r(
+                f"prompt.{assignment.prompt_type}",
+                n=assignment.position,
+                session_size=size,
+                text=assignment.prompt_text_snapshot or "",
+            )
+            part = PromptPart(assignment, rendered)
+        if turn.channel == META and self._can_skip(assignment):
+            button = {"id": f"{SKIP_ID}:{assignment.id}", "title": self.catalog.text("skip.button")}
+            part.skip_button = {"type": "button", "action": {"buttons": [{"type": "reply", "reply": button}]}}
+            if part.media_prompt_id is not None and self.config.skipping.image_button == "separate":
+                part.skip_message = self.r("skip.picture_ask")
+        return part
+
+    def _can_skip(self, assignment: Assignment) -> bool:
+        skipping = self.config.skipping
+        return (
+            skipping.allows(assignment.prompt_type)
+            and contributor_skips(self.db, assignment.session_id) < skipping.max_per_session
         )
-        return PromptPart(assignment, rendered)
 
     # =====
     # STATE
@@ -317,10 +343,9 @@ class Engine:
         """A voice note swipe-replying to a prompt that hasn't expired: answered as usual."""
         if kind != "audio" or not turn.replied_to:
             return False
-        assignment = find_open_assignment(self.db, turn.participant.participant_id, turn.replied_to, turn.channel)
+        assignment = find_replied_assignment(self.db, turn.participant.participant_id, turn.replied_to, turn.channel)
         return (
             assignment is not None
-            and assignment.outbound_message_sid == turn.replied_to
             and assignment.status in ANSWERABLE_STATUSES
             and assignment.status != "expired"
             and assignment.expires_at is not None
@@ -405,41 +430,109 @@ class Engine:
             self._set(turn, IDLE, offered_task_type=None)
             return reply
         reply.add(*self._instructions(turn, task_type))
-        reply.prompt = self._prompt(assignment)
+        reply.prompt = self._prompt(turn, assignment)
         self._set(turn, IN_SESSION, offered_task_type=None, session_id=task_session.id)
         return reply
 
-    def next_prompt(self, turn: Turn, reply: Reply, acknowledge: bool = True) -> Reply:
-        """After an answer: the next prompt, or wrap up the session."""
+    def next_prompt(
+        self, turn: Turn, reply: Reply, prefix: str | None = "prompt.ack_prefix", skipped: Assignment | None = None
+    ) -> Reply:
+        """After an answer, or a prompt the contributor skipped: the next prompt
+        (after the message key prefix), or wrap up the session."""
         participant_id = turn.participant.participant_id
         task_session = get_active_session(self.db, participant_id)
         if task_session is not None:
             assignment = assign_next_prompt(self.db, task_session, self.now, self.config)
             if assignment is not None:
-                reply.prompt = self._prompt(assignment)
-                if acknowledge:
-                    reply.prompt_prefix = self.r("prompt.ack_prefix")
+                reply.prompt = self._prompt(turn, assignment)
+                if prefix is not None:
+                    reply.prompt_prefix = self.r(prefix)
                 self._set(turn, IN_SESSION)
                 return reply
             end_session(self.db, task_session.id, "completed", self.now)
         next_type = choose_task_type(self.db, participant_id, self.now, self.config)
         if next_type is not None:
-            reply.add(
-                self.r(
-                    "session.continue_ask",
-                    **self._values(turn.participant, next_task_name=self.task_name(next_type)),
-                )
-            )
+            values = self._values(turn.participant, next_task_name=self.task_name(next_type))
+            if skipped is None:
+                reply.add(self.r("session.continue_ask", **values))
+            else:
+                # The skip freed its place, so the session isn't full: the prompts ran out.
+                reply.add(self.r("skip.continue_ask", **values, task_name=self.task_name(skipped.prompt_type)))
             self._set(turn, AWAITING_CONTINUE, offered_task_type=next_type)
         else:
+            if skipped is not None:
+                reply.add(self.r("skip.ack"))
             reply.add(self._nothing_to_offer(turn.participant))
             self._set(turn, IDLE, offered_task_type=None)
         return reply
 
     def repeat_prompt(self, turn: Turn, assignment: Assignment, *parts: Rendered) -> Reply:
         reply = Reply(parts=list(parts))
-        reply.prompt = self._prompt(assignment)
+        reply.prompt = self._prompt(turn, assignment)
         return reply
+
+    # ========
+    # SKIPPING
+    # ========
+
+    def _reason_list(self, turn: Turn, assignment: Assignment) -> Reply:
+        """Why skip this one? A WhatsApp list, or numbered text where there are no lists."""
+        options = [*self.config.skipping.reasons[assignment.prompt_type], SKIP_BACK]
+        texts = []
+        for option in options:
+            key = skip_option_key(assignment.prompt_type, option)
+            texts.append((self.catalog.text(f"{key}.title"), self.catalog.text(f"{key}.description")))
+        if turn.channel == META:
+            rows = [
+                {"id": f"{SKIP_ID}:{assignment.id}:{option}", "title": title, "description": description}
+                for option, (title, description) in zip(options, texts, strict=True)
+            ]
+            action = {"button": self.catalog.text("skip.reasons_button"), "sections": [{"rows": rows}]}
+            return Reply(parts=[self.r("skip.reason_ask")], interactive={"type": "list", "action": action})
+        turn.context["skip_menu"] = {"assignment_id": assignment.id, "options": options}
+        header = self.r("skip.reason_ask_numbered")
+        lines = [
+            self.catalog.text("skip.reason_line", number=number, title=title, description=description)
+            for number, (title, description) in enumerate(texts, start=1)
+        ]
+        return Reply(parts=[Rendered(header.key, header.variant, "\n".join([header.text, *lines]))])
+
+    def skip_request(self, turn: Turn, assignment: Assignment, menu: dict[str, Any] | None) -> Reply | None:
+        """The reply to a Skip tap, a chosen reason or a typed skip, with this
+        prompt open. None if the message is none of these."""
+        reply_id = turn.inbound.interactive_reply_id or ""
+        number = normalize_reply(turn.body)
+        choice = None
+        if reply_id.startswith(f"{SKIP_ID}:"):
+            _, target, *rest = reply_id.split(":")
+            if target != str(assignment.id):
+                # An old button, or a second tap on a reason already used.
+                return self.repeat_prompt(turn, assignment, self.r("skip.not_current"))
+            choice = rest[0] if rest else None
+        elif menu is not None and menu["assignment_id"] == assignment.id and number.isdecimal():
+            if 1 <= int(number) <= len(menu["options"]):
+                choice = menu["options"][int(number) - 1]
+        elif self.catalog.matches("skip", turn.body):
+            if turn.replied_to:
+                swiped = find_replied_assignment(
+                    self.db, turn.participant.participant_id, turn.replied_to, turn.channel
+                )
+                if swiped is not None and swiped.id != assignment.id:
+                    return self.repeat_prompt(turn, assignment, self.r("skip.not_current"))
+        else:
+            return None
+
+        if not self.config.skipping.allows(assignment.prompt_type):
+            return None
+        if choice == SKIP_BACK:
+            return self.repeat_prompt(turn, assignment)
+        if not self._can_skip(assignment):
+            return Reply(parts=[self.r("skip.cap_reached", max_skips=self.config.skipping.max_per_session)])
+        if choice not in self.config.skipping.reasons[assignment.prompt_type]:
+            return self._reason_list(turn, assignment)
+        skip_by_contributor(self.db, assignment.id, choice, self.now, self.config)
+        retire_if_skipped_enough(self.db, assignment.prompt_id, self.now, self.config)
+        return self.next_prompt(turn, Reply(), prefix="skip.ack", skipped=assignment)
 
     # ==================
     # AUDIO IN A SESSION
@@ -492,6 +585,12 @@ class Engine:
                 end_session(self.db, stale.id, "abandoned", self.now)
             return self.offer(turn)
 
+        if turn.replied_to:
+            swiped = find_replied_assignment(self.db, participant_id, turn.replied_to, turn.channel)
+            if swiped is not None and swiped.skip_source == CONTRIBUTOR:
+                # Meant for the prompt they skipped: never taken as the answer to the open one.
+                return self.repeat_prompt(turn, assignment, self.r("skip.already_skipped"))
+
         if turn.recording is not None and turn.recording.qc_reason == EXPERIMENT_DUPLICATE:
             return self.repeat_prompt(turn, assignment, self.r("problems.duplicate"))
 
@@ -518,9 +617,9 @@ class Engine:
                     self.db, assignment.id, turn.recording.id, FAILED_ATTEMPT_REASONS[problem]
                 )
             if assignment.retake_count >= self.config.max_retakes_per_prompt:
-                skip_assignment(self.db, assignment.id)
+                skip_assignment(self.db, assignment.id, self.now)
                 reply = Reply(parts=[self.r("problems.retake_limit", **values)])
-                return self.next_prompt(turn, reply, acknowledge=False)
+                return self.next_prompt(turn, reply, prefix=None)
             assignment.retake_count += 1
             return self.repeat_prompt(turn, assignment, self.r(f"problems.{problem}", **values))
 
@@ -556,7 +655,10 @@ class Engine:
     def global_command(self, turn: Turn) -> Reply | None:
         body = turn.body
         if self.catalog.matches("help", body):
-            return Reply(parts=[self.r("help", **self._values(turn.participant))])
+            reply = Reply(parts=[self.r("help", **self._values(turn.participant))])
+            if self.config.skipping.enabled:
+                reply.add(self.r("skip.help_line", max_skips=self.config.skipping.max_per_session))
+            return reply
         if self.catalog.matches("progress", body):
             return Reply(parts=[self._progress(turn.participant)])
         if self.catalog.matches("instructions", body):
@@ -571,6 +673,8 @@ class Engine:
     def handle(self, turn: Turn) -> Reply | None:
         kind = _kind(turn.message, turn.inbound)
         expire_stale_assignments(self.db, self.now)
+        # A numbered reason list is open only for the next message (and past help or progress).
+        skip_menu = turn.context.pop("skip_menu", None)
         if (
             turn.state.state != IDLE
             and self._after_a_gap(turn)
@@ -593,6 +697,8 @@ class Engine:
         if kind == "text":
             command = self.global_command(turn)
             if command is not None:
+                if skip_menu is not None and turn.state.state == IN_SESSION:
+                    turn.context["skip_menu"] = skip_menu
                 return command
 
         if state == AWAITING_READY:
@@ -627,6 +733,9 @@ class Engine:
                     end_session(self.db, stale.id, "abandoned", self.now)
                 return self.offer(turn)
             if kind == "text":
+                skip = self.skip_request(turn, open_assignment, skip_menu)
+                if skip is not None:
+                    return skip
                 if self.catalog.matches("greetings", turn.body):
                     return self.repeat_prompt(turn, open_assignment, self.r("session.open_prompt_reminder"))
                 return Reply(parts=[self.r("problems.text_instead_of_audio", **self._values(turn.participant, duration="0"))])

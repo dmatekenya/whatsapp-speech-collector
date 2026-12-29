@@ -1,6 +1,7 @@
 """Typed access to config/assignment_settings.yaml (how prompts are assigned, and targets)."""
 
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -236,6 +237,67 @@ class Targets(BaseModel):
         return self
 
 
+SkipCategory = Literal["prompt_problem", "sensitive", "personal_fit", "other"]
+PERSONAL_FIT = "personal_fit"
+# The reason list's extra row; can't be a reason key.
+SKIP_BACK = "back"
+# WhatsApp lists have at most 10 rows, one of them Back.
+MAX_SKIP_REASONS = 9
+
+
+class SkipRetirement(BaseModel):
+    """skipping.retirement: when a prompt that many speakers skip is made inactive."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    min_speakers: PositiveInt = 5
+    all_reasons_min_share: float = Field(default=0.5, ge=0, le=1)
+
+
+class SkipMonitoring(BaseModel):
+    """skipping.monitoring: when scripts/skip_report.py flags a contributor."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    flag_rate: float = Field(default=0.2, ge=0, le=1)
+    min_offered: PositiveInt = 20
+    domain_min_skips: PositiveInt = 5
+    domain_min_share: float = Field(default=0.6, gt=0, le=1)
+    domain_min_ratio: float = Field(default=2.0, gt=0)
+
+
+class Skipping(BaseModel):
+    """skipping: contributors may skip a prompt with a reason. Off if the section is left out."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    enabled: bool = False
+    task_types: tuple[str, ...] = ()
+    max_per_session: PositiveInt = 3
+    image_button: Literal["separate", "header"] = "separate"
+    # task type -> reason key -> category, in the order shown.
+    reasons: dict[str, dict[str, SkipCategory]] = {}
+    retirement: SkipRetirement = SkipRetirement()
+    monitoring: SkipMonitoring = SkipMonitoring()
+
+    @model_validator(mode="after")
+    def _reasons_valid(self) -> "Skipping":
+        if self.enabled and not self.task_types:
+            raise ValueError("skipping.task_types must not be empty when skipping is enabled")
+        if set(self.reasons) != set(self.task_types):
+            raise ValueError("skipping.reasons must list exactly the task types in skipping.task_types")
+        for task_type, reasons in self.reasons.items():
+            if not 1 <= len(reasons) <= MAX_SKIP_REASONS:
+                raise ValueError(f"skipping.reasons.{task_type}: 1 to {MAX_SKIP_REASONS} reasons")
+            bad = [key for key in reasons if key == SKIP_BACK or not re.fullmatch(r"[a-z][a-z0-9_]*", key)]
+            if bad:
+                raise ValueError(f"skipping.reasons.{task_type}: invalid reason keys {bad}")
+        return self
+
+    def allows(self, task_type: str) -> bool:
+        return self.enabled and task_type in self.task_types
+
+
 class CollectionConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -253,6 +315,7 @@ class CollectionConfig(BaseModel):
     # participant's last message to that number; a little less, for safety.
     reply_window_hours: float = Field(default=23.5, gt=0, le=24)
     audio_origin: AudioOriginRules = AudioOriginRules()
+    skipping: Skipping = Skipping()
 
     @model_validator(mode="before")
     @classmethod
@@ -291,6 +354,13 @@ class CollectionConfig(BaseModel):
         unknown = sorted(set(self.clip_limits.task_types) - set(self.task_types))
         if unknown:
             raise ValueError(f"clip_limits.task_types: not in task_types {unknown}")
+        return self
+
+    @model_validator(mode="after")
+    def _skipping_for_prompted_types(self) -> "CollectionConfig":
+        bad = [t for t in self.skipping.task_types if t not in self.task_types or not self.is_prompted(t)]
+        if bad:
+            raise ValueError(f"skipping.task_types: not prompted task types {bad}")
         return self
 
     @property

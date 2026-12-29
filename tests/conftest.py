@@ -87,7 +87,7 @@ def clean_db(test_database: None) -> Iterator[None]:
         connection.execute(
             text(
                 "TRUNCATE calibration_clip_checks, calibration_clips, calibration_state, qc_human_reviews, qc_results, transcripts, asr_batches, outbound_messages, conversation_state, assignments,"
-                " sessions, recordings, inbound_messages, enrollment_activations, enrollments, participants, prompts RESTART IDENTITY"
+                " sessions, recordings, inbound_messages, enrollment_activations, enrollments, participants, prompt_retirements, prompts RESTART IDENTITY"
             )
         )
         connection.execute(text("ALTER SEQUENCE participant_id_seq RESTART"))

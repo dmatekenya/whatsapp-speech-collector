@@ -488,7 +488,9 @@ cd /home/dun/WhatsApp-speech-collector
 
    Each import ends with `RESULT: imported` and reports any rejected rows. Rejected rows are
    written to `<name>_rejected.csv`; add `--strict` to import nothing unless every row is valid.
-   Re-importing the same file is safe.
+   Re-importing the same file is safe. With `--sync`, approved prompts that were retired because
+   speakers skipped them stay inactive: the report counts them as "retired by skips, not
+   reactivated" and lists their IDs, also in `<name>_retired.csv` (see 4.9).
 
    - **Prompts:** rows that match an existing prompt (normalised text, or image content) are
      skipped and keep their IDs; new ones get the next IDs. Length warnings (`length=short`,
@@ -588,6 +590,39 @@ These are worth a closer look:
 - `failed` or `skipped_window` outbound messages;
 - many `too_short`, `too_long`, `no_speech` or `not_recorded` recordings;
 - many `long_sentence` flags (sentences that take too long to read).
+
+### 4.9 Skipped prompts (weekly)
+
+Contributors can skip prompts, and a prompt is retired automatically when 5 speakers skip it for a
+prompt-problem, sensitive or other reason, or when 5 skip it for any reason and they are at least
+half of the speakers offered it. Testers never count (rules:
+[methodology](../speech-recordings/methodology.md), "Skipping a prompt"). Once a week, **on the
+droplet**:
+
+```bash
+docker compose exec api python -m scripts.skip_report --since 2027-01-04 --csv data/reports/skips
+```
+
+- `--since` counts prompts sent from that date (UTC); `--batch <batch>` keeps one batch; testers are
+  left out unless you add `--include-test`, and always left out of `fix_or_retire.csv`.
+- `contributors.csv`: skip rate, times at the cap, reasons and domains, with flags for supervisors to
+  follow up. `prompts.csv`: skips per prompt. `fix_or_retire.csv`: every prompt retired now, with its
+  text or image path and the reasons. Participant IDs only.
+
+For each retired prompt, choose one:
+
+- **Fix it:** correct the text or picture and import it as a new prompt (it gets a new ID). The old
+  one stays retired.
+- **Drop it:** nothing to do.
+- **Bring it back** if it was retired wrongly. It becomes active, the note is stored, and the count
+  starts again:
+
+  ```bash
+  docker compose exec api python -m scripts.reactivate_prompt S01234 --note "Checked: the text is correct"
+  ```
+
+  Don't set `active` by hand for these: the prompt would still count as retired, so the
+  retirement rules would no longer apply to it.
 
 ---
 
@@ -1029,6 +1064,13 @@ droplet's.
 uv run alembic upgrade head
 uv run uvicorn src.api.main:app --port 8000
 uv run rq worker inbound outbound --with-scheduler --worker-class rq.worker.SimpleWorker
+```
+
+**Chat with the bot without WhatsApp** (throwaway test database; `--channel meta` shows the buttons):
+
+```bash
+POSTGRES_DB=speech_collector_test uv run alembic upgrade head
+uv run python -m scripts.chat_simulator --as P0006 --reset --channel meta
 ```
 
 Use the simulated Meta payloads in `tests/meta_payloads.py` for local

@@ -19,10 +19,14 @@ from typing import Any
 import yaml
 
 from src.config import PROJECT_ROOT, get_settings
-from src.tasks.config import get_collection_config
+from src.tasks.config import SKIP_BACK, Skipping, get_collection_config
 
 MESSAGES_DIR = PROJECT_ROOT / "messages"
-KEYWORD_CATEGORIES = ("greetings", "yes", "later", "instructions", "progress", "help", "stop")
+KEYWORD_CATEGORIES = ("greetings", "yes", "later", "instructions", "progress", "help", "stop", "skip")
+# WhatsApp's limits for reply buttons and list rows.
+BUTTON_LIMIT = 20
+LIST_TITLE_LIMIT = 24
+LIST_DESCRIPTION_LIMIT = 72
 _STRIP = " \t\r\n.,!?;:*_-'\"()"
 
 
@@ -113,6 +117,40 @@ def required_keys(task_types: Iterable[str], unprompted: Iterable[str] = ()) -> 
     return keys
 
 
+def skip_option_key(task_type: str, option: str) -> str:
+    """Catalog key (without .title / .description) of a row in the reason list."""
+    return f"skip.{SKIP_BACK}" if option == SKIP_BACK else f"skip.reasons.{task_type}.{option}"
+
+
+def _skip_limits(skipping: Skipping) -> dict[str, int]:
+    """Every skip text shown on a button or list row, with its longest length."""
+    limits = {"skip.button": BUTTON_LIMIT, "skip.reasons_button": BUTTON_LIMIT}
+    for task_type, reasons in skipping.reasons.items():
+        for option in (*reasons, SKIP_BACK):
+            key = skip_option_key(task_type, option)
+            limits[f"{key}.title"] = LIST_TITLE_LIMIT
+            limits[f"{key}.description"] = LIST_DESCRIPTION_LIMIT
+    return limits
+
+
+def skip_keys(skipping: Skipping) -> dict[str, set[str]]:
+    """The keys used when contributors can skip prompts, with their placeholders."""
+    totals = {"first_name", "total_done", "total_target"}
+    return {
+        **{key: set() for key in _skip_limits(skipping)},
+        "skip.picture_ask": set(),
+        "skip.reason_ask": set(),
+        "skip.reason_ask_numbered": set(),
+        "skip.reason_line": {"number", "title", "description"},
+        "skip.ack": set(),
+        "skip.cap_reached": {"max_skips"},
+        "skip.not_current": set(),
+        "skip.already_skipped": set(),
+        "skip.continue_ask": totals | {"task_name", "next_task_name"},
+        "skip.help_line": {"max_skips"},
+    }
+
+
 # =======
 # CATALOG
 # =======
@@ -167,9 +205,32 @@ class Catalog:
     def matches(self, category: str, text: str) -> bool:
         return normalize_reply(text) in self.keywords.get(category, set())
 
-    def validate(self, task_types: Iterable[str], unprompted: Iterable[str] = ()) -> None:
+    def _skip_problems(self, skipping: Skipping) -> list[str]:
         problems = []
-        for key, supplied in required_keys(task_types, unprompted).items():
+        for key, limit in _skip_limits(skipping).items():
+            try:
+                value = self.raw(key)
+            except CatalogError:
+                continue  # already reported as missing
+            if any(len(text.strip()) > limit for text in ([value] if isinstance(value, str) else value)):
+                problems.append(f"message {key!r} is longer than {limit} characters")
+        for word in sorted(self.keywords["skip"]):
+            used = [name for name in KEYWORD_CATEGORIES if name != "skip" and word in self.keywords[name]]
+            if used:
+                problems.append(f"keywords.skip: {word!r} is also in keywords.{used[0]}")
+            elif word.isdecimal():
+                problems.append(f"keywords.skip: {word!r} is a number (used for numbered replies)")
+        return problems
+
+    def validate(
+        self, task_types: Iterable[str], unprompted: Iterable[str] = (), skipping: Skipping | None = None
+    ) -> None:
+        problems = []
+        keys = required_keys(task_types, unprompted)
+        if skipping is not None and skipping.enabled:
+            keys |= skip_keys(skipping)
+            problems.extend(self._skip_problems(skipping))
+        for key, supplied in keys.items():
             try:
                 value = self.raw(key)
             except CatalogError as exc:
@@ -197,5 +258,5 @@ def catalog_path(language: str | None = None) -> Path:
 def get_catalog() -> Catalog:
     catalog = Catalog.load(catalog_path())
     config = get_collection_config()
-    catalog.validate(config.task_types, [t for t in config.task_types if not config.is_prompted(t)])
+    catalog.validate(config.task_types, [t for t in config.task_types if not config.is_prompted(t)], config.skipping)
     return catalog

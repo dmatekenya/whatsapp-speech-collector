@@ -318,18 +318,25 @@ class MetaChannel:
             raise MessageSendError("Invalid interactive list", permanent=True)
         return self._send_interactive(to, body, "list", action)
 
-    def send_reply_buttons(self, to: str, body: str, action: dict[str, Any]) -> str:
+    def send_reply_buttons(
+        self, to: str, body: str, action: dict[str, Any], image_url: str | None = None
+    ) -> str:
+        """Up to three reply buttons under the body, optionally with a picture above it."""
         buttons = action["buttons"]
         if not 1 <= len(buttons) <= 3 or any(not 1 <= len(button["reply"]["title"]) <= 20 for button in buttons):
             raise MessageSendError("Invalid reply buttons", permanent=True)
-        return self._send_interactive(to, body, "button", action)
+        header = {"type": "image", "image": {"link": image_url}} if image_url else None
+        return self._send_interactive(to, body, "button", action, header)
 
-    def _send_interactive(self, to: str, body: str, kind: str, action: dict[str, Any]) -> str:
+    def _send_interactive(
+        self, to: str, body: str, kind: str, action: dict[str, Any], header: dict[str, Any] | None = None
+    ) -> str:
         if not 1 <= len(body) <= 1024:
             raise MessageSendError("Invalid interactive message body", permanent=True)
-        return self._send(to, {
-            "type": "interactive", "interactive": {"type": kind, "body": {"text": body}, "action": action},
-        })
+        interactive: dict[str, Any] = {"type": kind, "body": {"text": body}, "action": action}
+        if header is not None:
+            interactive["header"] = header
+        return self._send(to, {"type": "interactive", "interactive": interactive})
 
     def send_template(self, to: str, name: str, language: str, body_params: list[str]) -> str:
         """An approved message template, which WhatsApp allows outside the 24-hour window.

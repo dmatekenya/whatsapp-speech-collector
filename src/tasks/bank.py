@@ -11,6 +11,9 @@ and not yet expired. A prompt is available to a participant while its
 coverage is below speakers_per_prompt for its type and that participant has
 never had it before. Rejected, expired and skipped assignments free the slot.
 
+Places in a session: every assignment takes one, except those the contributor
+skipped (skip_source contributor), whose replacement gets the same position.
+
 Unprompted task types (free_speech) have no prompts and no coverage: each
 position in their sessions is an assignment with no prompt_id, an invitation
 to talk about anything. Everything else (session size, expiry, retakes,
@@ -37,6 +40,9 @@ COUNTED_STATUSES = ("recorded", "accepted")
 ENDED_SESSION_STATUSES = ("completed", "paused", "abandoned")
 # A late or repeated answer is still accepted for these.
 ANSWERABLE_STATUSES = ("sent", "expired", "recorded")
+# assignments.skip_source
+CONTRIBUTOR = "contributor"
+RETAKE_LIMIT = "retake_limit"
 
 
 class TaskBankError(RuntimeError):
@@ -416,8 +422,14 @@ def create_invitation(
 
 
 def next_position(db: Session, task_session: TaskSession) -> int | None:
-    """The next free position in the session, or None if it's full."""
-    used = db.scalar(select(func.count(Assignment.id)).where(Assignment.session_id == task_session.id))
+    """The next free position in the session, or None if it's full. A contributor
+    skip doesn't use its place, so the prompt that replaces it gets the same position."""
+    used = db.scalar(
+        select(func.count(Assignment.id)).where(
+            Assignment.session_id == task_session.id,
+            Assignment.skip_source.is_distinct_from(CONTRIBUTOR),
+        )
+    )
     return used + 1 if used < task_session.size else None
 
 
@@ -475,6 +487,30 @@ def mark_sent(
     return assignment
 
 
+def find_replied_assignment(
+    db: Session, participant_id: str, replied_to_message_sid: str, channel: str | None = None
+) -> Assignment | None:
+    """The assignment whose prompt this swipe-reply is on, whatever its status.
+
+    Any message carrying the prompt counts: every copy sent (a prompt is sent
+    again after a retake or Back) and a picture's separate Skip message. With a
+    channel, only messages sent on that channel match.
+    """
+    carried = select(OutboundMessage.id).where(
+        OutboundMessage.assignment_id == Assignment.id,
+        OutboundMessage.provider_message_id == replied_to_message_sid,
+    )
+    if channel is not None:
+        matches = carried.where(OutboundMessage.channel == channel).exists()
+    else:
+        matches = or_(Assignment.outbound_message_sid == replied_to_message_sid, carried.exists())
+    query = select(Assignment).where(Assignment.participant_id == participant_id, matches)
+    enrollment = active_enrollment(db, participant_id)
+    if enrollment is not None:
+        query = query.join(TaskSession).where(TaskSession.enrollment_id == enrollment.id)
+    return db.scalar(query)
+
+
 def find_open_assignment(
     db: Session,
     participant_id: str,
@@ -484,31 +520,12 @@ def find_open_assignment(
     """The assignment an incoming answer belongs to.
 
     A WhatsApp reply to a prompt message binds to that prompt's assignment
-    (even an older one, whatever its status). With a channel, only a prompt
-    sent on that channel matches (outbound_messages.provider_message_id), so
-    a reply on one number never binds to a prompt sent from the other.
-    Otherwise: the most recently sent, still open assignment in the
-    participant's active session.
+    (even an older one, whatever its status), on the same channel only; see
+    find_replied_assignment. Otherwise: the most recently sent, still open
+    assignment in the participant's active session.
     """
     if replied_to_message_sid:
-        query = select(Assignment).where(
-            Assignment.participant_id == participant_id,
-            Assignment.outbound_message_sid == replied_to_message_sid,
-        )
-        enrollment = active_enrollment(db, participant_id)
-        if enrollment is not None:
-            query = query.join(TaskSession).where(TaskSession.enrollment_id == enrollment.id)
-        if channel is not None:
-            query = query.where(
-                select(OutboundMessage.id)
-                .where(
-                    OutboundMessage.assignment_id == Assignment.id,
-                    OutboundMessage.channel == channel,
-                    OutboundMessage.provider_message_id == replied_to_message_sid,
-                )
-                .exists()
-            )
-        assignment = db.scalar(query)
+        assignment = find_replied_assignment(db, participant_id, replied_to_message_sid, channel)
         if assignment is not None:
             return assignment
     task_session = get_active_session(db, participant_id)
@@ -637,14 +654,48 @@ def record_failed_attempt(
     return recording
 
 
-def skip_assignment(db: Session, assignment_id: int) -> Assignment:
-    """Give up on an unanswered prompt (e.g. too many failed retakes); frees its slot."""
+def contributor_skips(db: Session, session_id: int) -> int:
+    """Skips by the contributor in this session (the ones that count toward the cap)."""
+    return db.scalar(
+        select(func.count(Assignment.id)).where(
+            Assignment.session_id == session_id, Assignment.skip_source == CONTRIBUTOR
+        )
+    )
+
+
+def _skip(db: Session, assignment_id: int, source: str, now: datetime | None) -> Assignment:
     assignment = db.get(Assignment, assignment_id, with_for_update=True)
     if assignment is None:
         raise LookupError(f"Assignment {assignment_id} not found")
     if assignment.status not in ("sent", "expired"):
         raise AssignmentClosedError(f"Assignment {assignment_id} is {assignment.status}")
     assignment.status = "skipped"
+    assignment.skip_source = source
+    assignment.skipped_at = now or utcnow()
+    return assignment
+
+
+def skip_assignment(db: Session, assignment_id: int, now: datetime | None = None) -> Assignment:
+    """Give up on an unanswered prompt after too many failed retakes. Frees the
+    prompt's slot for other speakers, but keeps its place in the session."""
+    assignment = _skip(db, assignment_id, RETAKE_LIMIT, now)
+    db.flush()
+    return assignment
+
+
+def skip_by_contributor(
+    db: Session,
+    assignment_id: int,
+    reason: str,
+    now: datetime | None = None,
+    config: CollectionConfig | None = None,
+) -> Assignment:
+    """The contributor skips an unanswered prompt, with a reason from config
+    skipping.reasons. Frees the prompt's slot and its place in the session."""
+    config = config or get_collection_config()
+    assignment = _skip(db, assignment_id, CONTRIBUTOR, now)
+    assignment.skip_reason = reason
+    assignment.skip_category = config.skipping.reasons[assignment.prompt_type][reason]
     db.flush()
     return assignment
 

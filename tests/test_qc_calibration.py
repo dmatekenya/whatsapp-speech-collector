@@ -466,3 +466,15 @@ def test_additive_migration_round_trip(clean_db):
             assert connection.scalar(text("SELECT to_regclass('calibration_clips')")) == "calibration_clips"
     finally:
         command.upgrade(config, "head")
+
+
+def test_skip_buttons_from_the_main_flow_do_nothing_in_the_study(client, study):
+    from_meta(client, mp.text(WA_ID, "Hi"))
+    choose(client, "C1")
+    before = outbound_rows()[-1]
+    interactive(client, "skip:1", "button_reply")
+    from_meta(client, mp.text(WA_ID, "skip"))
+    after = outbound_rows()[-1]
+    assert (after.purpose, after.body) == ("calibration_reply", before.body)
+    with db.get_sync_sessionmaker()() as session:
+        assert session.scalar(select(func.count()).select_from(Assignment)) == 0

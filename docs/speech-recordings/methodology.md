@@ -47,6 +47,8 @@
   voice note or an attached audio file gets a request to record a new voice note, but does not use
   up a retake: the prompt stays open. In free speech both are accepted (see Audio handling below), so the
   usual retakes apply.
+- **Skipping:** contributors may skip a sentence, picture or conversation starter with a reason, up
+  to 3 times per session; see Skipping a prompt below.
 - **Prompt expiry:** unanswered prompts expire after 24 hours and return to the pool.
 - **Coming back:** within 24 hours the participant carries on (a reminder of the open prompt if
   they send text). After more than 24 hours (configurable), the session is paused, open prompts
@@ -57,6 +59,60 @@
   step. Recordings already received are kept.
 - **Message wording** comes from a fixed message catalogue (English now, Chichewa planned) with
   random variants for captions and acknowledgements; the variant used is recorded.
+
+### Skipping a prompt
+
+- **What:** sentences, pictures and conversation starters. Free speech has no prompt to skip.
+- **How:** each prompt has a **Skip** button. Tapping it, or typing "skip", opens a short list of
+  reasons for that task type, ending with **Back**, which sends the prompt again. Choosing a reason
+  skips the prompt, and the bot sends the next one. On Twilio, which has no buttons, the list is
+  numbered; a number counts as a reason only while that list is open. A voice note sent while the
+  list is open answers the prompt as usual.
+- **Pictures:** the picture is sent as before, followed by a short message with the button ("Skip
+  this picture?"). A voice note swiped onto either one answers the picture. The button can go on
+  the picture message itself instead (config `skipping.image_button`: `header`); the choice depends
+  on tests on real phones.
+- **Cap:** at most **3 skips per session**. After the third the button is no longer shown, and a
+  typed "skip" gets a polite refusal; the prompt stays open.
+- **Places:** a skip frees its place in the session, so the next prompt has the same number
+  ("Sentence 4 of 10" again) and a session offers at most 13 prompts. The automatic skip after two
+  failed retakes keeps its place and doesn't count toward the cap.
+- **Changing their mind:** a voice note swiped onto a prompt they skipped is kept as an unassigned
+  recording, never used as the answer to the open prompt, which is sent again.
+
+| Task type | Reasons (category) |
+|---|---|
+| Sentences | Spelling mistake, hard to read, don't understand it (prompt problem); sensitive topic (sensitive); other |
+| Pictures | Unclear, can't tell what it is (prompt problem); not familiar (personal fit); sensitive picture (sensitive); other |
+| Conversation starters | Don't understand it (prompt problem); don't know the topic, not relevant (personal fit); too personal (sensitive); other |
+
+**What happens to a skipped prompt.** It goes back to the pool for other speakers and is never
+offered again to the speaker who skipped it. A skip doesn't count toward the prompt's coverage, the
+contributor's minutes or targets, or the session's clips. Each skip is stored with its reason,
+category, time and source (`contributor`, or `retake_limit` for automatic skips).
+
+**Retirement (5-speaker rule).** A prompt is made inactive automatically when:
+
+- 5 different speakers skip it for a prompt-problem, sensitive or other reason; or
+- 5 different speakers skip it for any reason, personal fit included, **and** they are at least
+  half of the speakers it was sent to.
+
+Automatic skips never count. Test participants never count either: not their skips, and not among
+the speakers it was sent to.
+Nothing is deleted, and a prompt already sent can still be answered. Importing the approved prompts
+again doesn't bring a retired prompt back: it is reactivated on purpose, with a note, and its count
+then starts again from zero. A corrected prompt comes in as a new prompt with a new ID.
+
+**Monitoring.** A weekly report (`scripts/skip_report.py`) lets supervisors follow up; nothing
+automatic happens to contributors. It shows skips per contributor (rate, times at the cap, reasons,
+domains) and per prompt, and lists the retired prompts to fix or drop. A contributor is flagged when:
+
+- they skip more than 20% of their prompts, once at least 20 were offered; or
+- their skips are concentrated in one domain: at least 5 skips, at least 60% of them in that domain,
+  and that share at least twice the domain's share of the prompts offered to them. Prompts without
+  a domain are listed but left out of this flag.
+
+All these numbers, and the reasons, are in `config/assignment_settings.yaml` (`skipping`).
 
 ## Clip limits
 

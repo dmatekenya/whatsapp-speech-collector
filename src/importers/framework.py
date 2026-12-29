@@ -11,7 +11,8 @@ write them. ``run_import`` does the rest:
 4. call ``apply`` inside one transaction, and commit only if this isn't a dry
    run and nothing blocks the import,
 5. optionally write ``<name>_imported.csv`` with the assigned IDs, and write
-   rows with errors to ``<name>_rejected.csv``.
+   rows with errors to ``<name>_rejected.csv``. A prompt sync also writes
+   ``<name>_retired.csv``: approved prompts it left retired.
 
 Row errors block the whole file unless the importer sets ``allows_partial``
 (and the run isn't ``strict``); then only the valid rows are imported, still
@@ -42,9 +43,9 @@ REJECTION_COLUMN = "rejection_reason"
 FIRST_DATA_ROW = 2
 
 
-# ============================================================
-# Config
-# ============================================================
+# ======
+# CONFIG
+# ======
 @dataclass(frozen=True)
 class FieldSpec:
     name: str
@@ -92,9 +93,9 @@ def load_config(path: Path) -> ImportConfig:
     return ImportConfig(fields=fields, attributes=attributes, options=data)
 
 
-# ============================================================
-# Field parsers
-# ============================================================
+# =============
+# FIELD PARSERS
+# =============
 # A parser turns a stripped, non-empty CSV value into a typed value, or raises
 # ValueError with a message that doesn't repeat the value (the report adds it
 # unless the field is PII).
@@ -165,9 +166,9 @@ BASE_PARSERS: dict[str, Parser] = {
 }
 
 
-# ============================================================
-# Report
-# ============================================================
+# ======
+# REPORT
+# ======
 @dataclass
 class Issue:
     row: int | None
@@ -202,6 +203,8 @@ class ImportReport:
     notes: list[str] = field(default_factory=list)
     committed: bool = False
     labels: dict[int, str] = field(default_factory=dict)  # row -> label for issues
+    # Prompt sync: approved prompts left inactive because speakers skipped them.
+    retired_ids: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -253,6 +256,8 @@ class ImportReport:
             lines.extend(f"    {issue}" for issue in issues[:MAX_ISSUES_SHOWN])
             if len(issues) > MAX_ISSUES_SHOWN:
                 lines.append(f"    ... and {len(issues) - MAX_ISSUES_SHOWN} more")
+        if self.retired_ids:
+            lines.append(f"  retired by skips, not reactivated: {', '.join(self.retired_ids)}")
         lines.extend(f"  {note}" for note in self.notes)
         rejected = len(self.rejected)
         if self.fatal:
@@ -271,9 +276,9 @@ class ImportReport:
         return "\n".join(lines)
 
 
-# ============================================================
-# Rows and importers
-# ============================================================
+# ==================
+# ROWS AND IMPORTERS
+# ==================
 @dataclass
 class ParsedRow:
     number: int  # spreadsheet row number (header is row 1)
@@ -309,7 +314,7 @@ class BatchImporter(ABC):
         return None
 
     def output_path(self, path: Path, kind: str) -> Path:
-        """Where to write <name>_imported.csv / <name>_rejected.csv."""
+        """Where to write <name>_imported.csv / <name>_rejected.csv / <name>_retired.csv."""
         return path.with_name(f"{path.stem}_{kind}{path.suffix}")
 
     def discard(self) -> None:
@@ -332,9 +337,9 @@ class BatchImporter(ABC):
         """
 
 
-# ============================================================
-# Helpers for importers
-# ============================================================
+# =====================
+# HELPERS FOR IMPORTERS
+# =====================
 def next_id(session: Session, sequence: str, prefix: str, width: int) -> str:
     number = session.scalar(text("SELECT nextval(:sequence)"), {"sequence": sequence})
     return f"{prefix}{number:0{width}d}"
@@ -351,9 +356,9 @@ def peek_next_id(session: Session, sequence: str, prefix: str, width: int) -> st
     return f"{prefix}{number:0{width}d}"
 
 
-# ============================================================
-# Runner
-# ============================================================
+# ======
+# RUNNER
+# ======
 def read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     # utf-8-sig drops the BOM Excel adds; newline="" handles CRLF files.
     with path.open(newline="", encoding="utf-8-sig") as handle:
@@ -540,6 +545,13 @@ def run_import(
             importer.discard()
             raise
 
+    if report.retired_ids:
+        output = importer.output_path(path, "retired")
+        with output.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["prompt_id"])
+            writer.writerows([prompt_id] for prompt_id in report.retired_ids)
+        report.notes.append(f"retired prompt IDs written to {output}")
     if write_ids:
         output = write_ids_copy(
             path, importer.output_path(path, "imported"), header, rows, importer.id_column, ids

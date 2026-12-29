@@ -56,8 +56,10 @@ RESTORE_JOB = "src.conversation.outbound.restore_undelivered"
 # Statuses of a reply that never reached the participant.
 NOT_DELIVERED = ("failed", "skipped_window")
 SEND_RETRY = Retry(max=4, interval=[10, 60, 300, 1800])
-# WhatsApp's limit for an image caption.
+# WhatsApp's limit for an image caption, and for the body of a message with buttons.
 CAPTION_LIMIT = 1024
+# purpose of the short message with the Skip button that follows a picture.
+SKIP_PURPOSE = "reply_skip"
 STATUS_ROUTE = "/whatsapp/status"
 # purpose of a template message: TEMPLATE_PREFIX + the template's name.
 TEMPLATE_PREFIX = "template:"
@@ -72,11 +74,17 @@ def is_template(outbound: OutboundMessage) -> bool:
 # =========
 @dataclass
 class PromptPart:
-    """A prompt to send in this turn: its text (or caption) and, for images, the prompt ID."""
+    """A prompt to send in this turn: its text (or caption) and, for images, the prompt ID.
+
+    skip_button: outbound_messages.interactive for a Skip button. It goes on the
+    prompt itself, or on a message of its own after it if skip_message is set.
+    """
 
     assignment: Assignment
     rendered: Rendered
     media_prompt_id: str | None = None
+    skip_button: dict[str, Any] | None = None
+    skip_message: Rendered | None = None
 
 
 @dataclass
@@ -84,11 +92,13 @@ class Reply:
     """One turn's reply: text blocks, then optionally a prompt.
 
     prompt_prefix (e.g. "✅ Received. ") is joined to the prompt with no gap.
+    interactive: a list or buttons for a reply without a prompt.
     """
 
     parts: list[Rendered] = field(default_factory=list)
     prompt: PromptPart | None = None
     prompt_prefix: Rendered | None = None
+    interactive: dict[str, Any] | None = None
 
     def add(self, *rendered: Rendered) -> "Reply":
         self.parts.extend(rendered)
@@ -113,7 +123,8 @@ def emit(
 
     An image prompt goes in one message with the text as its caption if that
     fits WhatsApp's caption limit; otherwise the text is sent first, then the
-    image with just its own caption.
+    image with just its own caption. The same goes for a prompt with a Skip
+    button on it, whose text has the same limit.
     """
     prompt = reply.prompt
     prompt_text = None
@@ -147,14 +158,24 @@ def emit(
             created_at=now or datetime.now(UTC),
         )
 
+    button = prompt.skip_button if prompt is not None and prompt.skip_message is None else None
+    if button is not None and len(prompt_text or "") > CAPTION_LIMIT:
+        button = None  # too long to carry a button; typing the skip keyword still works
     combined = "\n\n".join(text for text in (leading, prompt_text) if text)
-    if prompt is not None and prompt.media_prompt_id is not None and len(combined) > CAPTION_LIMIT:
+    has_media = prompt is not None and prompt.media_prompt_id is not None
+    if (has_media or button is not None) and len(combined) > CAPTION_LIMIT:
         rows = [
             row("reply", 1, leading, keys, with_prompt=False),
-            row("reply_media", 2, prompt_text or "", prompt_keys, with_prompt=True),
+            row("reply_media" if has_media else "reply_prompt", 2, prompt_text or "", prompt_keys, with_prompt=True),
         ]
     else:
         rows = [row("reply", 1, combined, keys + prompt_keys, with_prompt=prompt is not None)]
+    rows[-1].interactive = reply.interactive if prompt is None else button
+    if prompt is not None and prompt.skip_message is not None:
+        skip = row(SKIP_PURPOSE, len(rows) + 1, prompt.skip_message.text, [prompt.skip_message.record], with_prompt=False)
+        skip.assignment_id = prompt.assignment.id
+        skip.interactive = prompt.skip_button
+        rows.append(skip)
     db.add_all(rows)
     db.flush()
     return rows
@@ -258,6 +279,8 @@ def _not_delivered(db: Session, outbound: OutboundMessage, status: str, now: dat
     outbound.status_updated_at = now
     if outbound.inbound_message_id is None:
         return  # a template message: no rest of a turn, no conversation to restore
+    if outbound.purpose == SKIP_PURPOSE:
+        return  # the picture itself went out before it, so the turn stands
     # The rest of the reply goes out in order or not at all.
     for later in db.scalars(
         select(OutboundMessage).where(
@@ -339,7 +362,8 @@ def send_outbound(
                 send_interactive = getattr(adapter, method, None)
                 if send_interactive is None:
                     raise MessageSendError("Channel does not support interactive messages", permanent=True)
-                sid = send_interactive(to, outbound.body, outbound.interactive["action"])
+                picture = {"image_url": build_media_url(outbound.media_prompt_id)} if outbound.media_prompt_id else {}
+                sid = send_interactive(to, outbound.body, outbound.interactive["action"], **picture)
             elif outbound.media_prompt_id:
                 url = build_media_url(outbound.media_prompt_id)
                 sid = adapter.send_media(to, url, caption=outbound.body or None, status_callback=callback)
@@ -376,7 +400,7 @@ def send_outbound(
         outbound.error = None
         outbound.error_code = None
         outbound.error_details = None
-        if outbound.assignment_id is not None:
+        if outbound.assignment_id is not None and outbound.purpose != SKIP_PURPOSE:
             try:
                 # The expiry clock and swipe-reply binding start from here.
                 mark_sent(db, outbound.assignment_id, sid, now)
@@ -478,12 +502,14 @@ def restore_undelivered(outbound_id: int) -> None:
     of that reply already reached the participant or a later turn moved on."""
     with get_sync_sessionmaker()() as db:
         outbound = db.get(OutboundMessage, outbound_id, with_for_update=True)
-        if outbound is None or outbound.status not in NOT_DELIVERED:
+        if outbound is None or outbound.status not in NOT_DELIVERED or outbound.purpose == SKIP_PURPOSE:
             return
         reached = db.scalar(
             select(func.count(OutboundMessage.id)).where(
                 OutboundMessage.inbound_message_id == outbound.inbound_message_id,
                 OutboundMessage.status.in_(("delivered", "read")),
+                # A Skip button without its picture doesn't count as reaching them.
+                OutboundMessage.purpose != SKIP_PURPOSE,
             )
         )
         if not reached:

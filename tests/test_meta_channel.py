@@ -246,3 +246,22 @@ def test_send_without_configuration_fails_permanently() -> None:
     with pytest.raises(MessageSendError, match="META_ACCESS_TOKEN") as caught:
         MetaChannel(None, None).send_text(SENDER, "Moni")
     assert caught.value.permanent
+
+
+def test_reply_button_under_a_picture() -> None:
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.X"}]})
+
+    action = {"buttons": [{"type": "reply", "reply": {"id": "skip:7", "title": "Skip"}}]}
+    assert channel(handler).send_reply_buttons(SENDER, "Picture 1 of 10.", action, "https://bot.test/m.jpg") == "wamid.X"
+    channel(handler).send_reply_buttons(SENDER, "Sentence 1 of 10.", action)
+
+    picture, plain = (body["interactive"] for body in bodies)
+    assert picture == {
+        "type": "button", "header": {"type": "image", "image": {"link": "https://bot.test/m.jpg"}},
+        "body": {"text": "Picture 1 of 10."}, "action": action,
+    }  # fmt: skip
+    assert "header" not in plain

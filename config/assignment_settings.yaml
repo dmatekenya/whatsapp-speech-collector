@@ -184,5 +184,5 @@ skipping:
 #   To switch Chichewa on: [ny, en].
 # - default: for unregistered numbers and anyone who hasn't chosen.
 language:
-  available: [en]
+  available: [ny, en]
   default: en

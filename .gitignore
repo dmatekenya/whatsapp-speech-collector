@@ -113,3 +113,7 @@ data/*
 
 # Database backups (contain personal data)
 backups/
+
+# The translators' spreadsheet as downloaded: its comments name people. Only the
+# message file built from it (scripts/build_chichewa_messages.py) is committed.
+messages/*.csv

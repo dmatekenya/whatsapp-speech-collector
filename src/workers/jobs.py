@@ -17,6 +17,7 @@ from src.channels.factory import get_channel
 from src.config import get_settings
 from src.conversation.locks import lock_conversation
 from src.conversation.engine import respond
+from src.conversation.messages import check_message_files
 from src.conversation.outbound import enqueue_send
 from src.logging_config import mask_phone, setup_logging
 from src.registry.enrollments import MAIN, active_enrollment, received_enrollment
@@ -40,9 +41,11 @@ from src.tasks.config import get_collection_config
 
 setup_logging()
 logger = logging.getLogger(__name__)
-# The worker imports this module when it starts: fail then, with a clear
-# message, if config/assignment_settings.yaml is invalid.
+# Fail with a clear message if config/assignment_settings.yaml or a message file is
+# invalid. rq imports this module with the first job; docker-compose also runs
+# src/startup.py before the worker, so there it fails at startup.
 get_collection_config()
+check_message_files()
 
 AUDIO = "audio"
 DELETE_MEDIA_JOB = "src.workers.jobs.delete_channel_media"

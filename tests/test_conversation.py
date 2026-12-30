@@ -1311,4 +1311,4 @@ def test_long_clip_outside_a_session_is_kept_and_flagged(free_chat: ChatHarness,
 def test_length_text(seconds: float, text: str) -> None:
     from src.conversation.engine import length_text
 
-    assert length_text(seconds) == text
+    assert length_text(seconds, CATALOG) == text

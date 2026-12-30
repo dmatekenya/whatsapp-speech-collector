@@ -298,6 +298,34 @@ class Skipping(BaseModel):
         return self.enabled and task_type in self.task_types
 
 
+# WhatsApp allows three reply buttons, one per language.
+MAX_LANGUAGES = 3
+
+
+class LanguageSettings(BaseModel):
+    """language: what the bot speaks. Each language has its file messages/bot_messages_<code>.yaml."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    available: tuple[str, ...] = Field(default=("en",), min_length=1, max_length=MAX_LANGUAGES)
+    default: str = "en"
+
+    @model_validator(mode="after")
+    def _codes_valid(self) -> "LanguageSettings":
+        bad = [code for code in self.available if not re.fullmatch(r"[a-z]{2,3}", code)]
+        if bad:
+            raise ValueError(f"language.available: not language codes {bad}")
+        if len(set(self.available)) < len(self.available):
+            raise ValueError("language.available lists a language twice")
+        if self.default not in self.available:
+            raise ValueError(f"language.default {self.default!r} is not in language.available")
+        return self
+
+    @property
+    def has_choice(self) -> bool:
+        return len(self.available) > 1
+
+
 class CollectionConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -316,6 +344,7 @@ class CollectionConfig(BaseModel):
     reply_window_hours: float = Field(default=23.5, gt=0, le=24)
     audio_origin: AudioOriginRules = AudioOriginRules()
     skipping: Skipping = Skipping()
+    language: LanguageSettings = LanguageSettings()
 
     @model_validator(mode="before")
     @classmethod

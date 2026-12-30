@@ -89,7 +89,12 @@ services:
   # Processes inbound messages (storage, conversation engine) and sends replies.
   worker:
     <<: *app
-    command: ["rq", "worker", "inbound", "outbound", "--with-scheduler", "--url", "redis://redis:6379/0"]
+    command:
+      - sh
+      - -ec
+      - |
+        python -m src.startup
+        exec rq worker inbound outbound --with-scheduler --url redis://redis:6379/0
     depends_on:
       migrate:
         condition: service_completed_successfully

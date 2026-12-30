@@ -4,6 +4,7 @@
     uv run python scripts/reset_participant.py P0006
     uv run python scripts/reset_participant.py P0006 --targets sentence=0,image=0,conversation_starter=0,free_speech=2
     uv run python scripts/reset_participant.py P0006 --clear-targets --yes
+    uv run python scripts/reset_participant.py P0006 --clear-language
 
 In one transaction, under the same per-participant lock the conversation
 engine uses:
@@ -20,6 +21,7 @@ not changed.
 
 --targets sets an explicit per-type override (participants.attributes
 .targets_minutes); --clear-targets removes it, back to the configured split.
+--clear-language forgets the bot language they chose, so they are asked again.
 
 Asks for confirmation unless --yes is given or the participant is a test
 participant (is_test). Prints participant IDs only, never names or numbers.
@@ -112,6 +114,8 @@ class Plan:
     answered_kept: int = 0  # recorded or accepted
     minutes_kept: dict[str, float] = field(default_factory=dict)
     pending_replies: int = 0
+    language_before: str | None = None
+    clear_language: bool = False
 
     def render(self, applied: bool) -> str:
         verb = "" if applied else "would be "
@@ -143,6 +147,8 @@ class Plan:
             lines.append(
                 f"  targets override: {_format_targets(self.targets_before)} -> {_format_targets(self.targets_after)}"
             )
+        language = self.language_before or "not chosen"
+        lines.append(f"  bot language: {language}" + (" -> not chosen" if self.clear_language else " (unchanged)"))
         total = sum(self.effective_targets.values())
         lines.append(
             "  targets in effect: "
@@ -169,6 +175,7 @@ def reset(
     apply: bool = True,
     config: CollectionConfig | None = None,
     now: datetime | None = None,
+    clear_language: bool = False,
 ) -> Plan:
     """Work out (and with apply, make) the reset, in one transaction.
 
@@ -195,6 +202,8 @@ def reset(
             context_keys=sorted((state.context or {}).keys()) if state is not None else [],
             targets_before=before if isinstance(before, dict) else None,
             targets_after=targets,
+            language_before=participant.bot_language,
+            clear_language=clear_language,
         )
 
         active = db.scalars(
@@ -256,6 +265,8 @@ def reset(
             state.state = INITIAL_STATE
             state.context = initial_context()
             flag_modified(state, "context")
+        if clear_language:
+            participant.bot_language = None
         if targets is not UNCHANGED:
             participant.attributes = after
             flag_modified(participant, "attributes")
@@ -272,6 +283,7 @@ def main(argv: list[str] | None = None, confirm=input) -> int:  # noqa: ANN001 -
     parser.add_argument("--dry-run", action="store_true", help="show what would change, change nothing")
     parser.add_argument("--clear-targets", action="store_true", help="remove the participant's targets override")
     parser.add_argument("--targets", metavar="TYPE=MINUTES,...", help="set an explicit per-type targets override")
+    parser.add_argument("--clear-language", action="store_true", help="forget the bot language they chose")
     parser.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     args = parser.parse_args(argv)
 
@@ -289,7 +301,7 @@ def main(argv: list[str] | None = None, confirm=input) -> int:  # noqa: ANN001 -
 
     factory = get_sync_sessionmaker()
     try:
-        plan = reset(factory, args.participant_id, targets, apply=False, config=config)
+        plan = reset(factory, args.participant_id, targets, apply=False, config=config, clear_language=args.clear_language)
     except LookupError as exc:
         parser.error(str(exc))
 
@@ -305,7 +317,7 @@ def main(argv: list[str] | None = None, confirm=input) -> int:  # noqa: ANN001 -
             return 1
 
     # Worked out again inside the transaction that makes the change.
-    plan = reset(factory, args.participant_id, targets, apply=True, config=config)
+    plan = reset(factory, args.participant_id, targets, apply=True, config=config, clear_language=args.clear_language)
     print(plan.render(applied=True))
     return 0
 

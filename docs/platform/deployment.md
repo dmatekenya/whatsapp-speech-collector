@@ -626,6 +626,39 @@ For each retired prompt, choose one:
 
 ---
 
+### 4.10 Bot messages in Chichewa
+
+**Update the wording** (no code change). The translators edit the Google Sheet `bot_messages_en_nya`,
+tab `messages`. **On your Mac:**
+
+1. Download the tab as CSV to `messages/bot_messages_en_nya.csv`. Git ignores it, because its comments
+   name people.
+2. Check it. The script lists every problem with its row, e.g. a missing `{placeholder}` or a button
+   that is too long. Correct them in the Sheet and download again:
+
+   ```bash
+   uv run python -m scripts.build_chichewa_messages messages/bot_messages_en_nya.csv
+   ```
+
+3. Make the message file and look at what changed:
+
+   ```bash
+   uv run python -m scripts.build_chichewa_messages messages/bot_messages_en_nya.csv --write
+   git diff messages/bot_messages_ny.yaml
+   ```
+
+4. Commit `messages/bot_messages_ny.yaml` and deploy (2.1).
+
+Never edit `bot_messages_ny.yaml` by hand. After changing keywords or keys in `bot_messages_en.yaml`,
+run the script again (a new key needs a row in the Sheet first).
+
+**Switch Chichewa on:** in `config/assignment_settings.yaml`, set `language.available` to `[ny, en]`,
+commit and deploy. Speakers are asked at their next welcome. To go back, set it to `[en]`: the choices
+stay stored. The API and the worker refuse to start, listing the problems, if a message file is
+invalid: see `docker compose logs api worker`.
+
+`BOT_LANGUAGE` in `.env` is no longer used; remove the line when convenient.
+
 ## 5. Testers and participants {#5-testers-and-participants}
 
 ### 5.1 Add a tester
@@ -686,6 +719,8 @@ you add `--yes`. **On the droplet:**
 docker compose exec api python -m scripts.reset_participant P00XX --dry-run
 docker compose exec api python -m scripts.reset_participant P00XX
 ```
+
+Add `--clear-language` to forget the bot language they chose, so they are asked again.
 
 ### 5.4 A tester becomes a real contributor
 
@@ -1072,6 +1107,8 @@ uv run rq worker inbound outbound --with-scheduler --worker-class rq.worker.Simp
 POSTGRES_DB=speech_collector_test uv run alembic upgrade head
 uv run python -m scripts.chat_simulator --as P0006 --reset --channel meta
 ```
+
+Add `--languages ny,en` to try the language choice without changing the config.
 
 Use the simulated Meta payloads in `tests/meta_payloads.py` for local
 webhook checks. For the isolated staging workflow and handset verification

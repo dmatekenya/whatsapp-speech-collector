@@ -71,6 +71,7 @@
 #   uploaded and unknown and the three actions above are allowed, or the app refuses to start.
 # - skipping: contributors may skip a prompt with a reason (docs/speech-recordings/methodology.md,
 #   "Skipping a prompt"). Its settings are explained in that section below.
+# - language: the languages participants can choose from; explained in that section below.
 #
 # Values are starting points for the pilot. Adjust from pilot data rather than editing code.
 task_types:
@@ -172,3 +173,16 @@ skipping:
     domain_min_skips: 5
     domain_min_share: 0.6
     domain_min_ratio: 2.0
+
+# ========
+# LANGUAGE
+# ========
+# The languages the bot speaks, as codes: en (English), ny (Chichewa). Each needs its file
+# messages/bot_messages_<code>.yaml; the app refuses to start if one is missing or invalid.
+# - available: at most 3, in the order they are offered. With more than one, participants choose
+#   before their welcome, and can change by sending LANGUAGE. With one, nothing is asked.
+#   To switch Chichewa on: [ny, en].
+# - default: for unregistered numbers and anyone who hasn't chosen.
+language:
+  available: [en]
+  default: en

@@ -338,7 +338,7 @@ def test_swipe_onto_a_skipped_prompt_never_answers_the_open_one(start) -> None: 
 def test_long_text_goes_before_a_prompt_with_a_button(start, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: ANN001
     data = copy.deepcopy(CATALOG.data)
     data["instructions"]["sentence"] = "x" * CAPTION_LIMIT
-    monkeypatch.setattr("src.conversation.engine.get_catalog", lambda: Catalog(data))
+    monkeypatch.setattr("src.conversation.engine.get_catalog", lambda language: Catalog(data))
     monkeypatch.setattr("src.conversation.engine.Engine._instructions",
                         lambda self, turn, task_type, force=False: [self.r("instructions.sentence")])  # fmt: skip
     chat = start()

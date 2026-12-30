@@ -16,6 +16,11 @@ skips the prompt. Button and row IDs are skip:<assignment>[:<reason or back>],
 so taps on old messages are recognised. Without buttons (Twilio) the list is
 numbered; while it is open its options are kept in context["skip_menu"].
 
+Language: with several languages available, a participant who hasn't chosen is
+asked before their welcome, and LANGUAGE asks again. The question is open while
+context["language_question"] is set; it isn't a state of its own, so the
+conversation goes on where it was. Button IDs are lang:<code>.
+
 States: idle | awaiting_ready | in_session | awaiting_continue | awaiting_stop_confirm.
 
 After a gap longer than fresh_start_after_hours since the participant's previous
@@ -29,7 +34,7 @@ import copy
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from functools import cached_property
+from functools import cached_property, reduce
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -52,7 +57,14 @@ from src.conversation.states import (  # noqa: F401 - STATES is re-exported
     STATES,
     initial_context,
 )
-from src.conversation.messages import Catalog, Rendered, get_catalog, normalize_reply, skip_option_key
+from src.conversation.messages import (
+    Catalog,
+    Rendered,
+    get_catalog,
+    language_question,
+    normalize_reply,
+    skip_option_key,
+)
 from src.conversation.outbound import PromptPart, Reply, emit
 from src.logging_config import mask_phone
 from src.registry.enrollments import MAIN, active_enrollment, pause_main_session, received_enrollment
@@ -105,6 +117,7 @@ FAILED_ATTEMPT_REASONS = {
     "no_speech": "no_speech",
 }
 SKIP_ID = "skip"
+LANGUAGE_ID = "lang"
 _MEDIA_PROBLEMS = {"image": "image", "video": "video", "document": "document", "other": "other"}
 
 
@@ -143,12 +156,17 @@ def finish_arrival_checks(recording: Recording | None) -> None:
         recording.qc_status, recording.qc_reason = "accepted", None
 
 
-def length_text(seconds: float) -> str:
+def length_text(seconds: float, catalog: Catalog) -> str:
     """A clip limit as participants read it: "45 seconds", "1 minute", "2 minutes"."""
     if seconds >= 60 and seconds % 60 == 0:
         minutes = int(seconds // 60)
-        return f"{minutes} minute" + ("" if minutes == 1 else "s")
-    return f"{seconds:g} seconds"
+        return catalog.text("durations.minute" if minutes == 1 else "durations.minutes", n=minutes)
+    return catalog.text("durations.seconds", n=f"{seconds:g}")
+
+
+def chosen_language(participant: Participant, config: CollectionConfig) -> str | None:
+    """The language they chose, if it is still available."""
+    return participant.bot_language if participant.bot_language in config.language.available else None
 
 
 @dataclass
@@ -189,9 +207,18 @@ class Turn:
 # ENGINE
 # ======
 class Engine:
-    def __init__(self, db: Session, catalog: Catalog, config: CollectionConfig, now: datetime) -> None:
+    def __init__(
+        self,
+        db: Session,
+        catalog: Catalog,
+        config: CollectionConfig,
+        now: datetime,
+        catalogs: dict[str, Catalog] | None = None,
+    ) -> None:
+        """catalog: the participant's language. catalogs: every available one, by code."""
         self.db = db
         self.catalog = catalog
+        self.catalogs = catalogs or {config.language.default: catalog}
         self.config = config
         self.now = now
 
@@ -201,6 +228,10 @@ class Engine:
 
     def r(self, key: str, **values: Any) -> Rendered:
         return self.catalog.render(key, **values)
+
+    def matches(self, category: str, text: str) -> bool:
+        """Keywords of every available language work, whatever the participant chose."""
+        return any(catalog.matches(category, text) for catalog in self.catalogs.values())
 
     def _values(self, participant: Participant, **extra: Any) -> dict[str, Any]:
         targets = self.config.targets_for(participant.attributes)
@@ -227,8 +258,8 @@ class Engine:
         older voice note or audio file (forwarded / uploaded) in this task type."""
         limits = self.config.clip_limits
         return {
-            "max_length": length_text(limits.max_seconds(task_type, origin)),
-            "max_length_older": length_text(limits.max_seconds(task_type, "forwarded")),
+            "max_length": length_text(limits.max_seconds(task_type, origin), self.catalog),
+            "max_length_older": length_text(limits.max_seconds(task_type, "forwarded"), self.catalog),
         }
 
     def task_name(self, task_type: str) -> str:
@@ -269,7 +300,8 @@ class Engine:
         unmet = self._unmet_types(participant)
         if not unmet:
             return self.r("progress.target_reached", **self._values(participant))
-        return self.r("no_prompts_left", task_name=" and ".join(self.task_name(t) for t in unmet))
+        names = reduce(lambda a, b: self.catalog.text("task_names_join", a=a, b=b), map(self.task_name, unmet))
+        return self.r("no_prompts_left", task_name=names)
 
     def _instructions(self, turn: Turn, task_type: str | None, force: bool = False) -> list[Rendered]:
         """Tips not yet seen (or all of them when force), marking them seen."""
@@ -370,7 +402,9 @@ class Engine:
             ((turn.message.received_at or self.now) - turn.previous_inbound_at).total_seconds() / 3600,
             turn.state.state,
         )
-        self._set(turn, IDLE, offered_task_type=None, previous_state=None, session_id=None)
+        self._set(
+            turn, IDLE, offered_task_type=None, previous_state=None, session_id=None, language_question=None
+        )
 
     def _undelivered_prompt(self, participant_id: str) -> Assignment | None:
         """A prompt in the active session that was never delivered (its send failed)."""
@@ -393,9 +427,13 @@ class Engine:
     # =====
 
     def offer(self, turn: Turn, reply: Reply | None = None) -> Reply:
-        """idle: welcome + progress + today's task + instructions + ready question."""
+        """idle: welcome + progress + today's task + instructions + ready question.
+        First the language, if there is a choice and they haven't made it."""
         reply = reply or Reply()
         participant = turn.participant
+        if self.config.language.has_choice and chosen_language(participant, self.config) is None:
+            self._set(turn, IDLE, offered_task_type=None)
+            return self.ask_language(turn, reply)
         welcome = "welcome.returning" if turn.context.get("welcomed") else "welcome.first_time"
         reply.add(self.r(welcome, first_name=_first_name(participant)))
         turn.context["welcomed"] = True
@@ -472,6 +510,63 @@ class Engine:
         return reply
 
     # ========
+    # LANGUAGE
+    # ========
+
+    def ask_language(self, turn: Turn, reply: Reply | None = None) -> Reply:
+        """The question in every available language, with a button for each, or a
+        numbered list where there are no buttons."""
+        reply = reply or Reply()
+        turn.context["language_question"] = True
+        names = {code: catalog.text("language.name") for code, catalog in self.catalogs.items()}
+        body = language_question(self.catalogs)
+        if turn.channel == META:
+            buttons = [
+                {"type": "reply", "reply": {"id": f"{LANGUAGE_ID}:{code}", "title": name}} for code, name in names.items()
+            ]
+            reply.interactive = {"type": "button", "action": {"buttons": buttons}}
+        else:
+            lines = [f"{number}. {name}" for number, name in enumerate(names.values(), start=1)]
+            body = "\n".join([body, "", *lines])
+        return reply.add(Rendered("language.ask", None, body))
+
+    def _language_choice(self, turn: Turn, asked: bool) -> str | None:
+        """The language this message chooses: a button, however old, or while the
+        question is open a language's name or its number in the list."""
+        reply_id = turn.inbound.interactive_reply_id or ""
+        if reply_id.startswith(f"{LANGUAGE_ID}:"):
+            code = reply_id.partition(":")[2]
+            return code if code in self.catalogs else None
+        if not asked:
+            return None
+        answer = normalize_reply(turn.body)
+        for number, (code, catalog) in enumerate(self.catalogs.items(), start=1):
+            if answer == normalize_reply(catalog.text("language.name")):
+                return code
+            if turn.channel != META and answer == str(number):
+                return code
+        return None
+
+    def choose_language(self, turn: Turn, language: str) -> Reply:
+        """Store the choice and go on in that language: the welcome if they were
+        waiting for it, else a confirmation and whatever is still open."""
+        first = chosen_language(turn.participant, self.config) is None
+        turn.participant.bot_language = language
+        self.catalog = self.catalogs[language]
+        turn.context["language_question"] = None
+        if first and turn.state.state == IDLE:
+            return self.offer(turn)
+        reply = Reply(parts=[self.r("language.changed")])
+        if turn.state.state == IN_SESSION:
+            participant_id = turn.participant.participant_id
+            assignment = find_open_assignment(self.db, participant_id) or self._undelivered_prompt(participant_id)
+            if assignment is not None:
+                reply.prompt = self._prompt(turn, assignment)
+        elif turn.state.state in (AWAITING_READY, AWAITING_CONTINUE):
+            reply.add(self.r("ready.unclear"))  # still waiting for 1 or 2
+        return reply
+
+    # ========
     # SKIPPING
     # ========
 
@@ -512,7 +607,7 @@ class Engine:
         elif menu is not None and menu["assignment_id"] == assignment.id and number.isdecimal():
             if 1 <= int(number) <= len(menu["options"]):
                 choice = menu["options"][int(number) - 1]
-        elif self.catalog.matches("skip", turn.body):
+        elif self.matches("skip", turn.body):
             if turn.replied_to:
                 swiped = find_replied_assignment(
                     self.db, turn.participant.participant_id, turn.replied_to, turn.channel
@@ -591,6 +686,16 @@ class Engine:
                 # Meant for the prompt they skipped: never taken as the answer to the open one.
                 return self.repeat_prompt(turn, assignment, self.r("skip.already_skipped"))
 
+        if assignment.status == "recorded" and assignment.retake_count >= self.config.max_retakes_per_prompt:
+            # Swiped to redo an answered prompt once too often: the recording that counts
+            # stays, this one is kept as an unassigned recording.
+            reply = Reply(parts=[self.r("problems.retake_limit")])
+            still_open = find_open_assignment(self.db, participant_id)
+            if still_open is None:
+                return self.next_prompt(turn, reply, prefix=None)
+            reply.prompt = self._prompt(turn, still_open)
+            return reply
+
         if turn.recording is not None and turn.recording.qc_reason == EXPERIMENT_DUPLICATE:
             return self.repeat_prompt(turn, assignment, self.r("problems.duplicate"))
 
@@ -654,18 +759,22 @@ class Engine:
 
     def global_command(self, turn: Turn) -> Reply | None:
         body = turn.body
-        if self.catalog.matches("help", body):
+        if self.matches("help", body):
             reply = Reply(parts=[self.r("help", **self._values(turn.participant))])
             if self.config.skipping.enabled:
                 reply.add(self.r("skip.help_line", max_skips=self.config.skipping.max_per_session))
+            if self.config.language.has_choice:
+                reply.add(self.r("language.help_line"))
             return reply
-        if self.catalog.matches("progress", body):
+        if self.config.language.has_choice and self.matches("language", body):
+            return self.ask_language(turn)
+        if self.matches("progress", body):
             return Reply(parts=[self._progress(turn.participant)])
-        if self.catalog.matches("instructions", body):
+        if self.matches("instructions", body):
             task_session = get_active_session(self.db, turn.participant.participant_id)
             task_type = task_session.task_type if task_session else turn.context.get("offered_task_type")
             return Reply(parts=self._instructions(turn, task_type, force=True))
-        if self.catalog.matches("stop", body):
+        if self.matches("stop", body):
             self._set(turn, AWAITING_STOP_CONFIRM, previous_state=turn.state.state)
             return Reply(parts=[self.r("stop.confirm")])
         return None
@@ -684,15 +793,21 @@ class Engine:
         state = turn.state.state
 
         if state == AWAITING_STOP_CONFIRM:
-            if kind == "text" and self.catalog.matches("yes", turn.body):
+            if kind == "text" and self.matches("yes", turn.body):
                 turn.participant.status = "withdrawn"
                 active = get_active_session(self.db, turn.participant.participant_id)
                 if active is not None:
                     end_session(self.db, active.id, "abandoned", self.now)
-                self._set(turn, IDLE, previous_state=None, offered_task_type=None)
+                self._set(turn, IDLE, previous_state=None, offered_task_type=None, language_question=None)
                 return Reply(parts=[self.r("stop.done")])
             self._set(turn, turn.context.get("previous_state") or IDLE, previous_state=None)
             return Reply(parts=[self.r("stop.cancelled")])
+
+        asked = bool(turn.context.get("language_question"))
+        if kind == "text" and self.config.language.has_choice:
+            language = self._language_choice(turn, asked)
+            if language is not None:
+                return self.choose_language(turn, language)
 
         if kind == "text":
             command = self.global_command(turn)
@@ -701,10 +816,16 @@ class Engine:
                     turn.context["skip_menu"] = skip_menu
                 return command
 
+        if asked:
+            if not self.config.language.has_choice or (state == IN_SESSION and kind == "audio"):
+                turn.context["language_question"] = None  # a voice note answers the open prompt
+            else:
+                return self.ask_language(turn)  # audio is kept as an unassigned recording
+
         if state == AWAITING_READY:
-            if kind == "text" and self.catalog.matches("yes", turn.body):
+            if kind == "text" and self.matches("yes", turn.body):
                 return self.start(turn, turn.context.get("offered_task_type"))
-            if kind == "text" and self.catalog.matches("later", turn.body):
+            if kind == "text" and self.matches("later", turn.body):
                 self._set(turn, IDLE, offered_task_type=None)
                 return Reply(parts=[self.r("ready.later")])
             if kind == "audio":
@@ -712,9 +833,9 @@ class Engine:
             return Reply(parts=[self.r("ready.unclear")])
 
         if state == AWAITING_CONTINUE:
-            if kind == "text" and self.catalog.matches("yes", turn.body):
+            if kind == "text" and self.matches("yes", turn.body):
                 return self.start(turn, turn.context.get("offered_task_type"))
-            if kind == "text" and self.catalog.matches("later", turn.body):
+            if kind == "text" and self.matches("later", turn.body):
                 self._set(turn, IDLE, offered_task_type=None)
                 return Reply(parts=[self.r("session.paused")])
             return Reply(parts=[self.r("ready.unclear")])
@@ -736,7 +857,7 @@ class Engine:
                 skip = self.skip_request(turn, open_assignment, skip_menu)
                 if skip is not None:
                     return skip
-                if self.catalog.matches("greetings", turn.body):
+                if self.matches("greetings", turn.body):
                     return self.repeat_prompt(turn, open_assignment, self.r("session.open_prompt_reminder"))
                 return Reply(parts=[self.r("problems.text_instead_of_audio", **self._values(turn.participant, duration="0"))])
             problem = f"problems.{_MEDIA_PROBLEMS.get(kind, 'other')}_instead_of_audio"
@@ -799,8 +920,8 @@ def respond(message_sid: str, now: datetime | None = None) -> list[int]:
     stays silent). The caller sends only the first: each one sent queues the next.
     """
     now = now or datetime.now(UTC)
-    catalog = get_catalog()
     config = get_collection_config()
+    catalogs = {code: get_catalog(code) for code in config.language.available}
     state_snapshot: dict[str, Any] | None = None
     with get_sync_sessionmaker()() as db:
         message = db.scalar(select(InboundMessage).where(InboundMessage.message_sid == message_sid))
@@ -818,6 +939,8 @@ def respond(message_sid: str, now: datetime | None = None) -> list[int]:
 
         participant = db.scalar(select(Participant).where(Participant.phone_number == message.sender))
         participant_id = participant.participant_id if participant else None
+        language = chosen_language(participant, config) if participant else None
+        catalog = catalogs[language or config.language.default]
         recording = db.scalar(select(Recording).where(Recording.inbound_message_id == message.id))
         active = active_enrollment(db, participant_id, received_at=message.received_at) if participant else None
         received = None
@@ -848,7 +971,7 @@ def respond(message_sid: str, now: datetime | None = None) -> list[int]:
             state = _state_for(db, participant_id)
             before = _snapshot(state)
             turn = Turn(db, message, participant, state, recording, now, _previous_inbound_at(db, message))
-            engine = Engine(db, catalog, config, now)
+            engine = Engine(db, catalog, config, now, catalogs)
             limits = enrollment_limits(
                 db, participant, active, config, exclude_recording_id=recording.id if recording else None,
             )
@@ -858,7 +981,7 @@ def respond(message_sid: str, now: datetime | None = None) -> list[int]:
                 pause_main_session(db, participant_id, now)
                 active.status = "completed"
                 engine._set(turn, IDLE, offered_task_type=None, session_id=None)
-                reply = Reply(parts=[catalog.render("participant.completed")])
+                reply = Reply(parts=[engine.r("participant.completed")])
             engine._commit_context(turn)
             state_snapshot = {"before": before, "after": _snapshot(state)}
             logger.info(

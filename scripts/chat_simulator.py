@@ -3,6 +3,7 @@
     uv run python -m scripts.chat_simulator --as P0006 --reset
     uv run python -m scripts.chat_simulator --as P0006
     uv run python -m scripts.chat_simulator --as P0006 --channel meta    # with buttons
+    uv run python -m scripts.chat_simulator --as P0006 --reset --languages ny,en    # choose a language
 
 Runs on the local throwaway database speech_collector_test and refuses any
 other. --reset empties it, copies the real prompt bank in (read-only),
@@ -56,6 +57,9 @@ def _parse() -> argparse.Namespace:
     parser.add_argument(
         "--channel", choices=("twilio", "meta"), default="twilio", help="which WhatsApp provider to imitate"
     )
+    parser.add_argument(
+        "--languages", help="languages to choose from, e.g. ny,en (default: as in config/assignment_settings.yaml)"
+    )
     parser.add_argument("--reset", action="store_true", help="empty the database and set it up again")
     return parser.parse_args()
 
@@ -69,6 +73,7 @@ from datetime import UTC, date, datetime  # noqa: E402
 from sqlalchemy import create_engine, select, text  # noqa: E402
 
 from src.config import get_settings  # noqa: E402
+from src.conversation import engine  # noqa: E402
 from src.conversation.harness import ChatHarness  # noqa: E402
 from src.storage.db import get_sync_sessionmaker  # noqa: E402
 from src.storage.models import (  # noqa: E402
@@ -77,6 +82,7 @@ from src.storage.models import (  # noqa: E402
     Participant,
     Prompt,
 )
+from src.tasks.config import LanguageSettings, get_collection_config  # noqa: E402
 
 FAKE_PHONE_PREFIX = "+1555010"  # fictional range
 TABLES = (
@@ -199,8 +205,19 @@ def run(chat: ChatHarness, participant_id: str, line: str) -> bool:
     return True
 
 
+def use_languages(codes: str) -> None:
+    """These languages instead of the config's, in this process only."""
+    available = tuple(code.strip() for code in codes.split(","))
+    default = get_collection_config().language.default
+    language = LanguageSettings(available=available, default=default if default in available else available[0])
+    config = get_collection_config().model_copy(update={"language": language})
+    engine.get_collection_config = lambda: config
+
+
 def main() -> None:
     participant_id = ARGS.participant_id
+    if ARGS.languages:
+        use_languages(ARGS.languages)
     if ARGS.reset:
         reset(participant_id)
     phone = _check(participant_id)

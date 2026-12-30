@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from src.registry.enrollments import MAIN, active_enrollment, lifetime_studies
 from src.storage.models import (
-    Assignment, Enrollment, OutboundMessage, Participant, Prompt, Recording, TaskSession, main_recordings,
+    Assignment, Enrollment, InboundMessage, OutboundMessage, Participant, Prompt, Recording, TaskSession, main_recordings,
 )
 from src.tasks.config import CollectionConfig, get_collection_config
 
@@ -493,8 +493,10 @@ def find_replied_assignment(
     """The assignment whose prompt this swipe-reply is on, whatever its status.
 
     Any message carrying the prompt counts: every copy sent (a prompt is sent
-    again after a retake or Back) and a picture's separate Skip message. With a
-    channel, only messages sent on that channel match.
+    again after a retake or Back) and a picture's separate Skip message. So does
+    the participant's own earlier voice note, if it was attached to a prompt. With
+    a channel, only messages on that channel match. Only prompts and recordings of
+    the active enrollment match: a study clip or another round's never does.
     """
     carried = select(OutboundMessage.id).where(
         OutboundMessage.assignment_id == Assignment.id,
@@ -504,8 +506,21 @@ def find_replied_assignment(
         matches = carried.where(OutboundMessage.channel == channel).exists()
     else:
         matches = or_(Assignment.outbound_message_sid == replied_to_message_sid, carried.exists())
-    query = select(Assignment).where(Assignment.participant_id == participant_id, matches)
     enrollment = active_enrollment(db, participant_id)
+    own = (
+        select(Recording.id)
+        .join(InboundMessage, InboundMessage.id == Recording.inbound_message_id)
+        .where(
+            Recording.assignment_id == Assignment.id,
+            Recording.participant_id == participant_id,
+            InboundMessage.message_sid == replied_to_message_sid,
+        )
+    )
+    if channel is not None:
+        own = own.where(InboundMessage.channel == channel)
+    if enrollment is not None:
+        own = own.where(or_(Recording.enrollment_id.is_(None), Recording.enrollment_id == enrollment.id))
+    query = select(Assignment).where(Assignment.participant_id == participant_id, or_(matches, own.exists()))
     if enrollment is not None:
         query = query.join(TaskSession).where(TaskSession.enrollment_id == enrollment.id)
     return db.scalar(query)

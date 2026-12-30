@@ -1,0 +1,260 @@
+# ==================================
+# BOT MESSAGES (CHICHEWA, GENERATED)
+# ==================================
+# Don't edit this file by hand: the next build replaces it. It is made by
+# scripts/build_chichewa_messages.py from the translators' Google Sheet bot_messages_en_nya (tab
+# messages) and bot_messages_en.yaml. To change a text, edit the Sheet, download it and run the script.
+
+meta:
+  language: "ny"
+  version: 1
+keywords:
+  greetings:
+    - "hi"
+    - "hie"
+    - "hello"
+    - "hey"
+    - "moni"
+    - "muli bwanji"
+    - "mwadzuka bwanji"
+    - "mwaswera bwanji"
+  "yes":
+    - "1"
+    - "yes"
+    - "y"
+    - "ok"
+    - "okay"
+    - "ready"
+    - "inde"
+    - "eya"
+    - "ndakonzeka"
+  later:
+    - "2"
+    - "no"
+    - "later"
+    - "not now"
+    - "ayi"
+    - "pambuyo pake"
+  instructions:
+    - "instructions"
+    - "tips"
+    - "malangizo"
+  progress:
+    - "progress"
+    - "status"
+  help:
+    - "help"
+    - "thandizo"
+  stop:
+    - "stop"
+    - "siyani"
+  skip:
+    - "skip"
+    - "dumphani"
+  language:
+    - "language"
+    - "chilankhulo"
+task_names:
+  sentence: "kuwerenga ziganizo"
+  image: "kufotokoza zithunzi"
+  conversation_starter: "kuyankha mafunso"
+  free_speech: "kukamba za chilichonse"
+task_labels:
+  sentence: "Kuwerenga ziganizo"
+  image: "Kufotokoza zithunzi"
+  conversation_starter: "Kuyankha mafunso"
+  free_speech: "Kukamba za chilichonse"
+welcome:
+  first_time: "Moni {first_name}, takulandirani ku pulojekiti yojambula mau a Chichewa! Zikomo kwambiri potengapo mbali."
+  returning: "Moni {first_name}, takulandiraninso!"
+progress:
+  none_yet: "Pakali pano simunayambe kujambula kena kalikonse, ndiye tiyeni tiyambepo."
+  summary: "Pakadali pano mwajambula mphindi *{total_done}* mwa mphindi {total_target}:"
+  line: "• {label}: mphindi {done} mwa {target}"
+  target_reached: |
+    Mwakwanitsa mphindi zonse {total_target} zomwe zimafunika. Zikomo kwambiri chifukwa cha thandizo lanu! 🙏
+    Tidzakudziwitsani ngati pali zina zofunika kujambula.
+today:
+  sentence: "Ntchito ya lero ndi *kuwerenga ziganizo*. Nditumiza ziganizo, ndipo muwerenge momveka bwino pojambula mau anu, kapena voice note (VN)."
+  image: "Ntchito ya lero ndi *kufotokoza zithunzi*. Ndikutumizirani chithunzi, ndipo inu mufotokoze zomwe mukuona pojambula mau anu, kapena voice note (VN)."
+  conversation_starter: "Ntchito ya lero ndi *kuyankha mafunso*. Ndikutumizirani funso, ndipo inu muliyankhe m'mau anuanu pojambula mau anu, kapena voice note (VN)."
+  free_speech: "Ntchito ya lero ndi *kukamba za chilichonse*. Nthawi iliyonse ndikakufunsani, jambulani mau anu, kapena voice note (VN), yokamba za chilichonse chomwe mukufuna."
+instructions:
+  general: |
+    • Pezani malo opanda phokoso, dikirani pang'ono musanayambe komanso mukamaliza.
+    • Kuti mujambulenso mau anu, musisitire kumanja kwa odiyo yanu ndi kujambulanso.
+    • Tumizani mau oti *PROGRESS* nthawi iliyonse kuti mudziwe mphindi zomwe mwajambula.
+  sentence: |
+    Werengani ziganizo ndendende momwe zalembedwera, momwe inuyo mumamvekera, mpaka {max_length}.
+  image: |
+    Fotokozani zomwe mukuona m'mau anuanu. Yesetsani kuyankhula kwa masekondi 15–30 (osapitirira {max_length}).
+  conversation_starter: |
+    Yankhani m'mau anuanu, ngati mukucheza ndi mnzanu. Yesetsani kuyankhula kwa masekondi 15–30 (osapitirira {max_length}).
+  free_speech: |
+    Kambani za chilichonse: mmene tsiku lanu layendera, nkhani, chakudya, ntchito, mwambo. Mutu umodzi pa voice note iliyonse. Yesetsani kuyankhula kwa masekondi 15–30 (osapitirira {max_length}).
+    Mungathenso kutumiza voice note yakale kapena fayilo ya mau anu, yosapitirira {max_length_older}, ngati muli mau anu okha ndipo simukutchulidwa mayina kapena zinthu zachinsinsi.
+  reminder: "Ngati mukufunanso kuona malangizowa, lembani mau oti *MALANGIZO*."
+ready:
+  ask: "Kodi mwakonzeka kuyambapo? Yankhani ndi *1* kuti muyambe pompano, kapena *2* ngati mukufuna kuyamba nthawi ina."
+  later: "Palibe vuto. Tumizani *Moni* mukakonzeka."
+  unclear: "Chonde yankhani *1* kuti muyambe kapena *2* ngati mukufuna kuyamba nthawi ina."
+prompt:
+  ack_prefix: "✅ Ndalandira. "
+  sentence: |
+    Chiganizo {n} mwa {session_size}:
+
+    _{text}_
+
+    Chiwerengeni momveka bwino pojambula mau anu, kapena voice note (VN).
+  image_caption:
+    - "Chithunzi {n} mwa {session_size}. Fotokozani mu voice note zomwe mukuona."
+    - "Chithunzi {n} mwa {session_size}. Tiuzeni zomwe zikuchitika pa chithunzichi."
+    - "Chithunzi {n} mwa {session_size}. Kodi mukuona chiyani apa? Fotokozani mu voice note."
+    - "Chithunzi {n} mwa {session_size}. Fotokozani chithunzichi ngati mukuuza mnzanu."
+  conversation_starter: |
+    Funso {n} mwa {session_size}:
+
+    _{text}_
+
+    Yankhani pojambula mau anu, kapena voice note (VN).
+  free_speech:
+    - "Voice note {n} mwa {session_size}: ndiuzeni za chilichonse chomwe mukufuna. Mwachitsanzo, mmene tsiku lanu layendera."
+    - "Voice note {n} mwa {session_size}: ndiuzeni za chilichonse chomwe mukufuna. Mwachitsanzo, malo omwe munakulira."
+    - "Voice note {n} mwa {session_size}: ndiuzeni za chilichonse chomwe mukufuna. Mwachitsanzo, nkhani yomwe munamvapo kapena zomwe zinakuchitikiranipo."
+    - "Voice note {n} mwa {session_size}: ndiuzeni za chilichonse chomwe mukufuna. Mwachitsanzo, chakudya, masewera kapena nyimbo yomwe mumakonda."
+  retake_ack: "✅ Chabwino. Taonaninso apa:"
+skip:
+  button: "Dumphani"
+  picture_ask: "Mukufuna kudumpha chithunzichi?"
+  reason_ask: "N'chifukwa chiyani mukufuna kudumpha?"
+  reasons_button: "Sankhani chifukwa"
+  reason_ask_numbered: "N'chifukwa chiyani mukufuna kudumpha? Yankhani ndi nambala:"
+  reason_line: "{number}. {title}: {description}"
+  back:
+    title: "Bwererani"
+    description: "Sindikufuna kudumpha, ndionetseninso"
+  ack: "👍 Tadumpha. "
+  cap_reached: "Mwadumpha kale ka {max_skips}, ndipo simungadumphenso pa gawo lino. Chonde jambulani voice note yanu."
+  not_current: "Imeneyo yatha kale. Yofunika kujambula pano ndi iyi:"
+  already_skipped: "Imeneyo munaidumpha, choncho sindingagwiritse ntchito voice noteyi. Yofunika kujambula pano ndi iyi:"
+  continue_ask: |
+    👍 Tadumpha. Pakadali pano palibenso ntchito ya {task_name} yoti muchite.
+    Mwajambula mphindi {total_done} mwa mphindi {total_target}.
+    Chotsatira: *{next_task_name}*. Yankhani *1* kuti mupitirize pompano kapena *2* ngati mukufuna kupitiriza nthawi ina.
+  help_line: "Kuti mudumphe zomwe simungathe kujambula, tumizani *SKIP* (osapitirira ka {max_skips} pa gawo lililonse)."
+  reasons:
+    sentence:
+      spelling:
+        title: "Kalembedwe kolakwika"
+        description: "Mau ena kapena chiganizo chalembedwa molakwika"
+      hard_to_read:
+        title: "N'chovuta kuwerenga"
+        description: "Pali mau omwe sindingathe kuwerenga kapena kutchula bwino"
+      not_understood:
+        title: "Sindikuchimvetsa"
+        description: "Sindikudziwa zomwe chiganizochi chikutanthauza"
+      sensitive:
+        title: "Nkhani yovuta kukamba"
+        description: "Sindili womasuka kuwerenga izi"
+      other:
+        title: "Chifukwa china"
+        description: "Chifukwa chomwe sichinatchulidwe pano"
+    image:
+      unclear:
+        title: "Chithunzi sichikuoneka"
+        description: "N'chamdima, chosaoneka bwino kapena chaching'ono kwambiri"
+      cant_tell:
+        title: "Sindikuchizindikira"
+        description: "Sindikudziwa zomwe chithunzichi chikuonetsa"
+      not_familiar:
+        title: "Sindizidziwa zimenezi"
+        description: "Si zinthu zomwe ndimazidziwa mokwanira kuti ndizikambe"
+      sensitive:
+        title: "Sindili womasuka nacho"
+        description: "Sindili womasuka kukamba za chithunzichi"
+      other:
+        title: "Chifukwa china"
+        description: "Chifukwa chomwe sichinatchulidwe pano"
+    conversation_starter:
+      not_understood:
+        title: "Sindikulimvetsa"
+        description: "Sindikumvetsa zomwe funsoli likufunsa"
+      dont_know_topic:
+        title: "Sindidziwa nkhaniyi"
+        description: "Sindidziwa zokwanira pa nkhaniyi kuti ndiyankhe"
+      not_relevant:
+        title: "Silikundikhudza"
+        description: "Funsoli silikugwirizana ndi moyo wanga"
+      too_personal:
+        title: "Ndi zachinsinsi"
+        description: "Sindili womasuka kuyankha funsoli"
+      other:
+        title: "Chifukwa china"
+        description: "Chifukwa chomwe sichinatchulidwe pano"
+session:
+  complete: |
+    ✅ Mwatumiza ma voice note {session_size}. Zikomo, {first_name}!
+    Mwajambula mphindi {total_done} mwa mphindi {total_target}.
+    Tumizani *Moni* mukakonzeka kupitiriza.
+  resume: "Tiyeni tipitirize pomwe munalekezera."
+  type_target_reached: |
+    ✅ Mwamaliza *{task_name}*. Zikomo, {first_name}!
+    Mwajambula mphindi {total_done} mwa mphindi {total_target}.
+    Chotsatira: *{next_task_name}*. Yankhani *1* kuti muyambe pompano kapena *2* ngati mukufuna kuyamba nthawi ina.
+  type_target_reached_no_next: |
+    ✅ Mwamaliza *{task_name}*. Zikomo, {first_name}!
+    Zonse zatha pakadali pano. Tidzakudziwitsani ngati pali zina zofunika kujambula.
+  continue_ask: |
+    ✅ Mwatumiza ma voice note {session_size}. Zikomo, {first_name}!
+    Mwajambula mphindi {total_done} mwa mphindi {total_target}.
+    Chotsatira: *{next_task_name}*. Yankhani *1* kuti mupitirize pompano kapena *2* ngati mukufuna kupitiriza nthawi ina.
+  paused: "Palibe vuto, tiyeni tiime kaye pano. Tumizani *Moni* nthawi iliyonse mukafuna kupitiriza."
+  open_prompt_reminder: "Moninso! Iyi simunajambulebe:"
+problems:
+  text_instead_of_audio: "Chonde *jambulani mau anu*, kapena voice note (VN): dinani ndi kugwirizira batani la maikolofoni pamene mukuyankhula."
+  image_instead_of_audio: "Ndalandira chithunzi, koma ndikufuna *voice note (VN)*. Dinani ndi kugwirizira batani la maikolofoni kuti mujambule."
+  video_instead_of_audio: "Ndalandira vidiyo, koma ndikufuna *voice note (VN)*. Dinani ndi kugwirizira batani la maikolofoni kuti mujambule."
+  document_instead_of_audio: "Ndalandira fayilo, koma ndikufuna *voice note (VN)*. Dinani ndi kugwirizira batani la maikolofoni kuti mujambule."
+  other_instead_of_audio: "Ndimagwiritsa ntchito *ma voice note* okha. Dinani ndi kugwirizira batani la maikolofoni kuti mujambule."
+  uploaded_audio_file: "Iyi ikuoneka ngati fayilo ya mau, osati voice note. Chonde jambulani mu WhatsApp momwemo."
+  empty_audio: "Voice noteyo ikuoneka kuti ilibe kanthu. Chonde jambulaninso."
+  too_short: "Mwajambula mwachidule kwambiri (masekondi {duration}). Chonde jambulaninso, ndipo muyankhule kwa masekondi osachepera {min_seconds}."
+  too_long: "Mwajambula kwa masekondi {duration}. Chonde jambulaninso, osapitirira {max_length}."
+  no_speech:
+    - "Sitinakumveni. Chonde gwirizirani batani la maikolofoni ndipo muyankhule momveka bwino, pafupi ndi foni."
+    - "Sitinamve mau aliwonse mu voice noteyo. Chonde gwirizirani batani la maikolofoni nthawi yonse yomwe mukuyankhula, ndipo muyankhule momveka bwino."
+    - "Pepani, sitinakumveni. Chonde pezani malo opanda phokoso, gwirizirani batani la maikolofoni ndipo muyankhule momveka bwino."
+  too_quiet: "Mau anu anamveka motsika kwambiri. Chonde yandikitsani foni pang'ono ndipo muyesenso."
+  too_loud: "Mau anu sanamveke bwino chifukwa anakwera kwambiri. Chonde talikitsani foni pang'ono ndipo muyesenso."
+  duplicate: "Zikuoneka kuti munatumizapo kale voice noteyi. Chonde jambulani voice note yatsopano."
+  not_recorded: "Voice noteyo ndi yotumizidwa kuchokera kwina (forwarded). Chonde jambulani nokha yankho lanu: dinani ndi kugwirizira batani la maikolofoni m'malo motumiza voice note yochokera kwina."
+  retake_limit: "Tiyeni tipite pa yotsatira."
+  processing_error: "Pepani, panali vuto ndi voice noteyo. Chonde itumizeninso."
+participant:
+  paused: "Kutenga nawo mbali kwanu kwaimitsidwa kaye. A pulojekitiyi adzakudziwitsani ikadzayambiranso."
+  completed: "Mwamaliza kale kujambula. Zikomo! A pulojekitiyi adzakudziwitsani ngati pali zina zoti muchite."
+unregistered: "Moni! Nambala iyi sinalembetsedwe mu pulojekiti ya mau a Chichewa. Ngati mukuona kuti pali kulakwitsa, chonde lankhulani ndi a pulojekitiyi."
+help: |
+  Mmene zimayendera:
+  • *Moni*: kuyamba kapena kupitiriza kujambula
+  • *MALANGIZO*: malangizo a kajambulidwe kabwino
+  • *PROGRESS*: kuona mphindi zomwe mwajambula
+  • *SIYANI*: kusiya kutenga nawo mbali
+  Ngati muli ndi mafunso ena, lankhulani ndi a pulojekitiyi: {support_contact}
+stop:
+  confirm: "Kodi mukutsimikizadi kuti mukufuna kusiya kutenga nawo mbali? Yankhani *1* kuti mutsimikize kapena *2* kuti mupitirize."
+  done: "Mwasiya kutenga nawo mbali. Zikomo chifukwa cha thandizo lanu. Mukasintha maganizo, chonde lankhulani ndi a pulojekitiyi."
+  cancelled: "Chabwino, tiyeni tipitirize."
+no_prompts_left: "Pakadali pano palibenso ntchito ya {task_name} yoti muchite. Zikomo! Tidzakudziwitsani zikapezeka zina."
+not_understood: "Pepani, sindinamvetse. Tumizani *Moni* kuti muyambe kujambula, kapena *THANDIZO* kuti muone zomwe mungachite."
+error_generic: "Pepani, pali vuto kumbali yathu. Chonde yesaninso pakapita mphindi zochepa."
+durations:
+  seconds: "masekondi {n}"
+  minute: "mphindi imodzi"
+  minutes: "mphindi {n}"
+language:
+  ask: "Chonde sankhani chilankhulo chomwe mukufuna kugwiritsa ntchito."
+  name: "Chichewa"
+  changed: "Zikomo. Tipitiriza m'Chichewa."
+  help_line: "Kuti musinthe chilankhulo, tumizani *CHILANKHULO*."
+task_names_join: "{a} ndi {b}"

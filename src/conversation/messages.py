@@ -1,4 +1,6 @@
-"""The bot's message catalog: messages/bot_messages_{BOT_LANGUAGE}.yaml.
+"""The bot's message catalogs: messages/bot_messages_<language>.yaml, one per language.
+
+Which languages participants can choose: language in config/assignment_settings.yaml.
 
 A message value is a string or a list of variants; render() picks a variant
 at random and reports which one (key + index) so it can be recorded. Rendering
@@ -18,15 +20,19 @@ from typing import Any
 
 import yaml
 
-from src.config import PROJECT_ROOT, get_settings
+from src.config import PROJECT_ROOT
 from src.tasks.config import SKIP_BACK, Skipping, get_collection_config
 
 MESSAGES_DIR = PROJECT_ROOT / "messages"
-KEYWORD_CATEGORIES = ("greetings", "yes", "later", "instructions", "progress", "help", "stop", "skip")
+KEYWORD_CATEGORIES = ("greetings", "yes", "later", "instructions", "progress", "help", "stop", "skip", "language")
+# Categories that can't hold a number: numbers answer the bot's numbered lists.
+NO_NUMBERS = ("skip", "language")
 # WhatsApp's limits for reply buttons and list rows.
 BUTTON_LIMIT = 20
 LIST_TITLE_LIMIT = 24
 LIST_DESCRIPTION_LIMIT = 72
+# The text of a message that has buttons or a list.
+INTERACTIVE_BODY_LIMIT = 1024
 _STRIP = " \t\r\n.,!?;:*_-'\"()"
 
 
@@ -90,6 +96,14 @@ def required_keys(task_types: Iterable[str], unprompted: Iterable[str] = ()) -> 
         "participant.paused": set(),
         "participant.completed": set(),
         "no_prompts_left": {"task_name"},
+        "task_names_join": {"a", "b"},
+        "durations.seconds": {"n"},
+        "durations.minute": {"n"},
+        "durations.minutes": {"n"},
+        "language.ask": set(),
+        "language.name": set(),
+        "language.changed": set(),
+        "language.help_line": set(),
     }
     for problem in (
         "text_instead_of_audio",
@@ -122,9 +136,15 @@ def skip_option_key(task_type: str, option: str) -> str:
     return f"skip.{SKIP_BACK}" if option == SKIP_BACK else f"skip.reasons.{task_type}.{option}"
 
 
-def _skip_limits(skipping: Skipping) -> dict[str, int]:
-    """Every skip text shown on a button or list row, with its longest length."""
-    limits = {"skip.button": BUTTON_LIMIT, "skip.reasons_button": BUTTON_LIMIT}
+def text_limits(skipping: Skipping) -> dict[str, int]:
+    """WhatsApp's limit for every text on a button or list row, or in a message with them."""
+    limits = {
+        "language.name": BUTTON_LIMIT,
+        "skip.button": BUTTON_LIMIT,
+        "skip.reasons_button": BUTTON_LIMIT,
+        "skip.picture_ask": INTERACTIVE_BODY_LIMIT,
+        "skip.reason_ask": INTERACTIVE_BODY_LIMIT,
+    }
     for task_type, reasons in skipping.reasons.items():
         for option in (*reasons, SKIP_BACK):
             key = skip_option_key(task_type, option)
@@ -137,7 +157,7 @@ def skip_keys(skipping: Skipping) -> dict[str, set[str]]:
     """The keys used when contributors can skip prompts, with their placeholders."""
     totals = {"first_name", "total_done", "total_target"}
     return {
-        **{key: set() for key in _skip_limits(skipping)},
+        **{key: set() for key in text_limits(skipping)},
         "skip.picture_ask": set(),
         "skip.reason_ask": set(),
         "skip.reason_ask_numbered": set(),
@@ -154,8 +174,16 @@ def skip_keys(skipping: Skipping) -> dict[str, set[str]]:
 # =======
 # CATALOG
 # =======
-def _placeholders(template: str) -> set[str]:
-    return {name for _, name, _, _ in string.Formatter().parse(template) if name}
+def placeholders(template: str) -> set[str]:
+    """The names in {braces}. ValueError if the braces don't match or hold more than a name."""
+    names = set()
+    for _, name, spec, conversion in string.Formatter().parse(template):
+        if name is None:
+            continue
+        if not name.isidentifier() or spec or conversion:
+            raise ValueError(f"{{{name}}} isn't a plain placeholder name")
+        names.add(name)
+    return names
 
 
 def normalize_reply(text: str) -> str:
@@ -163,18 +191,39 @@ def normalize_reply(text: str) -> str:
     return " ".join(text.lower().split()).strip(_STRIP)
 
 
+def keyword_problems(keywords: dict[str, set[str]]) -> list[str]:
+    """Words that would mean two things, and numbers where they can't be used."""
+    problems = []
+    for position, category in enumerate(KEYWORD_CATEGORIES):
+        for word in sorted(keywords[category]):
+            used = [name for name in KEYWORD_CATEGORIES[:position] if word in keywords[name]]
+            if used:
+                problems.append(f"keywords.{category}: {word!r} is also in keywords.{used[0]}")
+            elif category in NO_NUMBERS and word.isdecimal():
+                problems.append(f"keywords.{category}: {word!r} is a number (used for numbered replies)")
+    return problems
+
+
 class Catalog:
     def __init__(self, data: dict[str, Any], rng: random.Random | None = None) -> None:
         self.data = data
         self.rng = rng or random.Random()
         self.keywords = {
-            category: {normalize_reply(str(word)) for word in data.get("keywords", {}).get(category, [])}
+            category: {normalize_reply(str(word)) for word in (data.get("keywords") or {}).get(category) or []}
             for category in KEYWORD_CATEGORIES
         }
 
     @classmethod
     def load(cls, path: Path, rng: random.Random | None = None) -> "Catalog":
-        return cls(yaml.safe_load(path.read_text(encoding="utf-8")) or {}, rng)
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise CatalogError("the file doesn't exist") from None
+        except (yaml.YAMLError, UnicodeDecodeError) as exc:
+            raise CatalogError(f"the file can't be read: {exc}") from None
+        if not isinstance(data, dict) or not isinstance(data.get("keywords") or {}, dict):
+            raise CatalogError("the file isn't a list of message keys and texts")
+        return cls(data, rng)
 
     def raw(self, key: str) -> str | list[str]:
         node: Any = self.data
@@ -194,7 +243,7 @@ class Catalog:
         if isinstance(value, list):
             variant = self.rng.randrange(len(value))
             value = value[variant]
-        missing = _placeholders(value) - values.keys()
+        missing = placeholders(value) - values.keys()
         if missing:
             raise CatalogError(f"message {key!r} needs values for {sorted(missing)}")
         return Rendered(key, variant, value.format(**values).strip())
@@ -205,21 +254,15 @@ class Catalog:
     def matches(self, category: str, text: str) -> bool:
         return normalize_reply(text) in self.keywords.get(category, set())
 
-    def _skip_problems(self, skipping: Skipping) -> list[str]:
+    def _limit_problems(self, limits: dict[str, int]) -> list[str]:
         problems = []
-        for key, limit in _skip_limits(skipping).items():
+        for key, limit in limits.items():
             try:
                 value = self.raw(key)
             except CatalogError:
                 continue  # already reported as missing
             if any(len(text.strip()) > limit for text in ([value] if isinstance(value, str) else value)):
                 problems.append(f"message {key!r} is longer than {limit} characters")
-        for word in sorted(self.keywords["skip"]):
-            used = [name for name in KEYWORD_CATEGORIES if name != "skip" and word in self.keywords[name]]
-            if used:
-                problems.append(f"keywords.skip: {word!r} is also in keywords.{used[0]}")
-            elif word.isdecimal():
-                problems.append(f"keywords.skip: {word!r} is a number (used for numbered replies)")
         return problems
 
     def validate(
@@ -227,9 +270,12 @@ class Catalog:
     ) -> None:
         problems = []
         keys = required_keys(task_types, unprompted)
+        limits = {"language.name": BUTTON_LIMIT}
         if skipping is not None and skipping.enabled:
             keys |= skip_keys(skipping)
-            problems.extend(self._skip_problems(skipping))
+            limits = text_limits(skipping)
+        problems.extend(self._limit_problems(limits))
+        problems.extend(keyword_problems(self.keywords))
         for key, supplied in keys.items():
             try:
                 value = self.raw(key)
@@ -237,26 +283,74 @@ class Catalog:
                 problems.append(str(exc))
                 continue
             for variant in value if isinstance(value, list) else [value]:
-                unknown = _placeholders(variant) - supplied
+                if not variant.strip():
+                    problems.append(f"message {key!r} is empty")
+                try:
+                    unknown = placeholders(variant) - supplied
+                except ValueError as exc:
+                    problems.append(f"message {key!r} has wrong {{braces}}: {exc}")
+                    continue
                 if unknown:
                     problems.append(f"message {key!r} uses unknown placeholders {sorted(unknown)}")
         for category in KEYWORD_CATEGORIES:
             if not self.keywords[category]:
                 problems.append(f"keywords.{category} is missing or empty")
         if problems:
-            raise CatalogError("message catalog problems:\n  " + "\n  ".join(problems))
+            raise CatalogError("\n".join(problems))
 
 
-def catalog_path(language: str | None = None) -> Path:
-    language = language or get_settings().bot_language
-    if not re.fullmatch(r"[a-z]{2,3}", language):
-        raise CatalogError(f"BOT_LANGUAGE must be a language code, not {language!r}")
+# =========
+# LANGUAGES
+# =========
+def catalog_path(language: str) -> Path:
     return MESSAGES_DIR / f"bot_messages_{language}.yaml"
 
 
-@lru_cache
-def get_catalog() -> Catalog:
-    catalog = Catalog.load(catalog_path())
+def validate_catalog(catalog: Catalog) -> None:
+    """Check a catalog against config/assignment_settings.yaml. CatalogError lists every problem."""
     config = get_collection_config()
     catalog.validate(config.task_types, [t for t in config.task_types if not config.is_prompted(t)], config.skipping)
+
+
+def cross_problems(catalogs: dict[str, Catalog]) -> list[str]:
+    """Problems between languages that participants can choose from: every language's keywords
+    always work, and one message asks for the language in all of them."""
+    union = {c: set().union(*(catalog.keywords[c] for catalog in catalogs.values())) for c in KEYWORD_CATEGORIES}
+    problems = keyword_problems(union)
+    names = [normalize_reply(catalog.text("language.name")) for catalog in catalogs.values()]
+    if len(set(names)) < len(names):
+        problems.append("message 'language.name' is the same in two languages")
+    if len(language_question(catalogs)) > INTERACTIVE_BODY_LIMIT:
+        problems.append(f"message 'language.ask' in all languages together is over {INTERACTIVE_BODY_LIMIT} characters")
+    return problems
+
+
+def language_question(catalogs: dict[str, Catalog]) -> str:
+    """language.ask in every language, one under the other."""
+    return "\n\n".join(catalog.text("language.ask") for catalog in catalogs.values())
+
+
+@lru_cache
+def _load_catalog(language: str) -> Catalog:
+    catalog = Catalog.load(catalog_path(language))
+    validate_catalog(catalog)
     return catalog
+
+
+def get_catalog(language: str | None = None) -> Catalog:
+    """The messages in this language, or in the config's default language."""
+    return _load_catalog(language or get_collection_config().language.default)
+
+
+def check_message_files() -> None:
+    """Load every available language. CatalogError lists the problems of all of them."""
+    problems, catalogs = [], {}
+    for language in get_collection_config().language.available:
+        try:
+            catalogs[language] = get_catalog(language)
+        except CatalogError as exc:
+            problems += [f"{catalog_path(language).name}: {line}" for line in str(exc).splitlines()]
+    if not problems:
+        problems = [f"between languages: {problem}" for problem in cross_problems(catalogs)]
+    if problems:
+        raise CatalogError("Invalid message files (messages/):\n  " + "\n  ".join(problems))

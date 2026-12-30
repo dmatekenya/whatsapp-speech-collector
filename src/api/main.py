@@ -13,6 +13,7 @@ from src.channels.base import TWILIO
 from src.channels.factory import get_channel
 from src.config import get_settings
 from src.logging_config import setup_logging
+from src.startup import check_or_exit
 from src.storage.db import get_async_session
 from src.storage.queue import get_inbound_queue
 from src.studies.qc_calibration.config import get_config as get_calibration_config
@@ -21,8 +22,10 @@ from src.version import build_info
 
 setup_logging()
 logger = logging.getLogger(__name__)
-# Fail at startup, with a clear message, if config/assignment_settings.yaml is invalid.
+# Fail at startup, with a clear message, if config/assignment_settings.yaml is invalid,
+# or with the list of problems if a bot message file is.
 get_collection_config()
+check_or_exit()
 
 EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
 

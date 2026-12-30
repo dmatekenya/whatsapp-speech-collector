@@ -124,6 +124,15 @@ def test_reimport_is_idempotent_and_matches_by_phone(clean_db: None, tmp_path: P
     assert rows[0].batch == "batch" and rows[0].source_file == "batch.csv"  # kept
 
 
+def test_reimport_keeps_the_bot_language_they_chose(clean_db: None, tmp_path: Path) -> None:
+    run(write_csv(tmp_path, "batch.csv", [ALICE]))
+    with db.get_sync_sessionmaker().begin() as session:
+        session.scalar(select(Participant)).bot_language = "ny"
+    older = [*ALICE[:2], "35", *ALICE[3:]]
+    assert run(write_csv(tmp_path, "batch_fix.csv", [older])).counts["updated"] == 1
+    assert participants()[0].bot_language == "ny"
+
+
 def test_batch_option_replaces_the_file_name(clean_db: None, tmp_path: Path) -> None:
     # A batch column value wins for its row; --batch fills the rest instead of the file name.
     header = [*HEADER, "batch"]

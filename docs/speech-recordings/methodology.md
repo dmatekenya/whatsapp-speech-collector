@@ -34,8 +34,9 @@
   The bot then offers the next type, or finishes when every type target is met.
 - **Answer binding:** a voice note answers the open prompt; a swipe-reply binds it to the prompt
   replied to (same number only). To redo a recording, the participant swipe-replies to the same
-  prompt and records again (deleting a voice note in WhatsApp is not reported to the bot); being
-  verified in pre-pilot testing. In a free-speech session each clip is a numbered invitation
+  prompt, or to their own earlier voice note for it, and records again (deleting a voice note in
+  WhatsApp is not reported to the bot); being verified on real phones. A swipe on a voice note that
+  had no prompt, or that belongs to a study or another round, counts as no swipe. In a free-speech session each clip is a numbered invitation
   ("Voice note 3 of 10: tell me about anything you like", with a rotating example topic), and every
   accepted voice note counts toward the free-speech target.
 - **Unassigned recordings:** voice notes sent outside a session (before starting, or while asked
@@ -43,7 +44,9 @@
   free-speech session count as free speech.
 - **Retakes:** clips that are too short, too long (see Clip limits below), empty or
   without speech get a retake request (up to 2 retakes per prompt); failed attempts are stored as
-  rejected. Outside free speech, a forwarded
+  rejected. An answered prompt can also be redone at most twice: after that the bot says to move on
+  and sends the open prompt again, the last good recording keeps counting, and the extra one is kept
+  as an unassigned recording. Outside free speech, a forwarded
   voice note or an attached audio file gets a request to record a new voice note, but does not use
   up a retake: the prompt stays open. In free speech both are accepted (see Audio handling below), so the
   usual retakes apply.
@@ -57,7 +60,15 @@
 - **Undelivered replies:** if a reply can't be delivered (outside WhatsApp's 24-hour window, or a
   provider error), the conversation does not move on: the participant's next message repeats the
   step. Recordings already received are kept.
-- **Message wording** comes from a fixed message catalogue (English now, Chichewa planned) with
+- **Language:** the bot can speak Chichewa and English (config `language`; only English is switched on
+  until the translations are approved). When both are on, participants choose with a button before
+  their first welcome, or before the next welcome back if they haven't chosen yet; an open session is
+  never interrupted to ask. Sending LANGUAGE or CHILANKHULO asks again at any time while they are
+  taking part, except at the "are you sure?" after STOP. The choice covers every bot message;
+  keywords work in both languages. Prompts are not translated. The QC calibration study stays in
+  English, and the registration welcome is a separate WhatsApp template. Unregistered numbers and
+  participants who haven't chosen get the default language.
+- **Message wording** comes from a fixed message catalogue, one file per language, with
   random variants for captions and acknowledgements; the variant used is recorded.
 
 ### Skipping a prompt

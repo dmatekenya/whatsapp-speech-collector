@@ -71,7 +71,8 @@ def pause_main_session(db: Session, participant_id: str, now: datetime) -> None:
     state = db.get(ConversationState, participant_id)
     if state is not None:
         state.state = "idle"
-        state.context = {**state.context, "session_id": None, "offered_task_type": None, "previous_state": None}
+        state.context = {**state.context, "session_id": None, "offered_task_type": None, "previous_state": None,
+                         "language_question": None}
 
 
 def activate(db: Session, participant: Participant, enrollment: Enrollment) -> None:

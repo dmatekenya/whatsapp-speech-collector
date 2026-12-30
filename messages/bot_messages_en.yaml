@@ -2,12 +2,13 @@
 # BOT MESSAGES (ENGLISH, TESTING)
 # ===============================
 # messages/bot_messages_en.yaml: every message the WhatsApp bot sends, in English (for testing).
-# Loaded by src/conversation/messages.py (BOT_LANGUAGE=en); keys are checked at startup.
+# Loaded by src/conversation/messages.py (languages: config/assignment_settings.yaml); keys are checked at startup.
 # Placeholders in {braces} are filled in by the bot at send time; a missing value is an error.
 # A value may be a list of variants: one is picked at random and recorded with the message.
 # WhatsApp formatting: *bold*, _italic_. Keep messages short - people read them on a phone.
 # Always quote single-line values: a YAML value starting with * is read as an alias.
-# The Chichewa version (bot_messages_ny.yaml) will have exactly the same keys.
+# The Chichewa version (bot_messages_ny.yaml) has exactly the same keys and copies the keywords. It is
+# generated from the translators' spreadsheet: after a change here, see scripts/build_chichewa_messages.py.
 
 meta:
   language: en
@@ -28,7 +29,9 @@ keywords:
   help: ["help", "thandizo"]
   stop: ["stop", "siyani"]
   # Skips the open prompt. Can't be a number or a word used above (checked at startup).
-  skip: ["skip"]
+  skip: ["skip", "dumphani"]
+  # Asks for the language again. Only when more than one is available; same rules as skip.
+  language: ["language", "chilankhulo"]
 
 # ==========
 # TASK NAMES
@@ -286,3 +289,31 @@ stop:
 no_prompts_left: "There are no more {task_name} tasks for you right now. Thank you! We'll let you know when there are more."
 not_understood: "Sorry, I didn't understand. Send *Hi* to start recording, or *HELP* to see what you can do."
 error_generic: "Sorry, something went wrong on our side. Please try again in a few minutes."
+
+# =================
+# RECORDING LENGTHS
+# =================
+# Fill {max_length} and {max_length_older}.
+durations:
+  seconds: "{n} seconds"
+  minute: "1 minute"
+  minutes: "{n} minutes"
+
+# ===================
+# CHOOSING A LANGUAGE
+# ===================
+# Used only when more than one language is available (language in config/assignment_settings.yaml).
+language:
+  # Sent in every available language, one under the other.
+  ask: "Please choose the language you want to use."
+  # The language's own name, on its button (at most 20 characters).
+  name: "English"
+  changed: "Thank you. We'll continue in English."
+  # Added to the help message.
+  help_line: "To change the language, send *LANGUAGE*."
+
+# ==================
+# JOINING TASK NAMES
+# ==================
+# E.g. "reading sentences and describing pictures", as {task_name}.
+task_names_join: "{a} and {b}"

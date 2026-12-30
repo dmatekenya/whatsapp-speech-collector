@@ -99,6 +99,9 @@ class Participant(Base):
         JSONB, nullable=False, server_default=sql_text("'{}'::jsonb")
     )
     source_file: Mapped[str] = mapped_column(Text, nullable=False)
+    # The language they chose for the bot's messages (e.g. "ny"); None: not chosen yet.
+    # Set only by the conversation, never by an import, and never published.
+    bot_language: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -30,6 +30,7 @@ relative to a configurable root. Schema changes are made only through Alembic mi
 | `transcripts` | Transcripts of recordings: ASR per model and run (later human) | `id` | No (recording ID only; the text is the participant's speech) |
 | `qc_results` | Tier-2 quality results: metrics and a level 1-4 per scoring run per recording | `id` | No (IDs and numbers only) |
 | `qc_human_reviews` | Tier-3 supervisor decisions (accept / reject), append-only | `id`, `operation_key` | No (supervisor ID and display name; recording IDs) |
+| `review_items` | Clips queued for tier-3 review, one row per clip and rule | `id`; `recording_id` + `rule` | No (participant and recording IDs) |
 | `alembic_version` | Which migrations have been applied (managed by Alembic) | | No |
 
 ### QC calibration
@@ -97,6 +98,7 @@ erDiagram
   RECORDINGS ||--o{ QC_RESULTS : "scored as"
   TRANSCRIPTS ||--o{ QC_RESULTS : "scored from"
   RECORDINGS ||--o{ QC_HUMAN_REVIEWS : "reviewed in"
+  RECORDINGS ||--o{ REVIEW_ITEMS : "queued for review as"
 ```
 
 A voice note's journey: `inbound_messages` (raw) → `recordings` (stored audio) → linked to an
@@ -445,6 +447,29 @@ Tier 3: one row per supervisor decision, inserted by the supervision gateway
 | `created_at` | timestamptz, default now() | |
 | `notified_at` | timestamptz, nullable | When the contributor was told; may be set once (the only allowed update) |
 
+### review_items
+
+The tier-3 review queue: which clips supervisors should review, and why. Written by
+`scripts/sample_for_review.py` after every scheduled ASR batch
+([Recording Quality Assurance](../speech-recordings/quality-assurance.md), "Which clips are
+reviewed"). Rows are never deleted. Added by migration `c3f8d1a6e094`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint, PK | |
+| `recording_id` | bigint, FK → recordings | Unique together with `rule`: a clip is queued at most once per rule |
+| `participant_id` | text | Copied from the recording, for the gateway and reports |
+| `task_type` | text | The assignment's `prompt_type`. Recordings without an assignment are never queued |
+| `reason` | text, check | The category: `baseline`, `flag`, `escalation`, `manual` (added by hand) |
+| `rule` | text | `baseline`, `escalation`, `manual`, or the name of a flag rule in `config/supervision.yaml` (`arrival_needs_review`, `tier2_level`). Open list |
+| `priority` | smallint | 1 = review first |
+| `details` | JSONB | Baseline: `seed`, `run_date`, `run_id`. Escalation: also `rejected` and `reviewed` (baseline clips). `arrival_needs_review`: `qc_reason`. `tier2_level`: `band`, `band_reason`, `thresholds_version` when queued |
+| `run_id` | text, nullable | The sampler run (its UTC start time, e.g. `20261231T000512Z`); null if added by hand |
+| `status` | text, check | `open`; `reviewed` once `qc_human_reviews` has a row for the recording (set by the next run); `cancelled` by `--cancel-rule` |
+| `created_at`, `updated_at` | timestamptz | |
+
+Indexes: (`participant_id`, `task_type`, `reason`), `rule`, `status`.
+
 ## Triggers and functions
 
 | Name | On | What it does |
@@ -465,7 +490,7 @@ database):
 | Role | Rights |
 |---|---|
 | `masakhane_qc_writer` (the gateway's writer; NOLOGIN until enabled) | INSERT, SELECT on `qc_human_reviews`; all rights on `recordings` revoked (table and columns; decisions reach it only through the trigger). Nothing else |
-| `masakhane_supervision_ro`, `sc_readonly` | SELECT on `qc_human_reviews` and `qc_results` (they already read `recordings`) |
+| `masakhane_supervision_ro`, `sc_readonly` | SELECT on `qc_human_reviews` and `qc_results` (they already read `recordings`); SELECT on `review_items`, granted by migration `c3f8d1a6e094` |
 
 ## Files on disk
 

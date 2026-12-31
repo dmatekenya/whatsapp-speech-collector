@@ -10,7 +10,7 @@ column.
 |---|---|---|---|---|
 | 1. Arrival checks | on arrival | the bot | `recordings.qc_status`, `qc_reason` | `accepted`, `needs_review` (accepted, flagged for a supervisor), `rejected`; `pending` only until the bot has finished its turn (see Arrival checks below) |
 | 2. ASR batch checks | after each transcription batch (twice a day in the pilot) | scoring on the server | `qc_results` (history), `recordings.qc_tier2` | sentences: 1 (probably unusable) to 4 (all signals good), from CER; empty = not scored, or not applicable (other task types) |
-| 3. Human review | flagged clips and random spot checks | supervisors, in the dashboard | `qc_human_reviews` (history), `recordings.qc_tier3`, `qc_tier3_reason` | `accept`, `reject`; empty = no human decision |
+| 3. Human review | a baseline of every speaker's early clips, and flagged clips | supervisors, in the dashboard | `qc_human_reviews` (history), `recordings.qc_tier3`, `qc_tier3_reason` | `accept`, `reject`; empty = no human decision |
 | Final label | whenever a tier changes | database triggers | `recordings.qc_final` | `bronze`, `silver`, `gold`, `rejected` |
 
 - **Only tier 1 and humans reject.** Tier 2 never rejects a clip on its own; low levels send it to
@@ -77,10 +77,8 @@ column.
   folder mounted read-only. Only participant IDs, status and batch leave the server, never names or
   phone numbers; audio is passed through on playback and not stored on Hostinger. Live for viewing
   and testing during the pilot.
-- **What supervisors review:**
-  - clips flagged by tier 1 (`needs_review`, e.g. `low_speech`, `speaker_check_pending`);
-  - clips at tier-2 levels 1 and 2, lowest first;
-  - a random spot-check sample of Silver clips, at a configured rate with a daily cap.
+- **What supervisors review:** the clips queued in `review_items`. The selection is made on the
+  droplet; see "Which clips are reviewed" below.
 - **Decisions:** `accept` or `reject`. A rejection needs a reason from a fixed list:
   `wrong_sentence` (not the sentence shown), `no_speech` (silence or no voice), `noise`
   (background noise drowns the speech), `unclear` (mumbled, cut off, distorted), `not_own_voice`
@@ -117,6 +115,49 @@ column.
   rejected by a supervisor stops counting toward the contributor's minutes only once they have been
   told (`notified_at`), so minutes never drop without explanation. Rejected clips are not
   re-recorded; spare prompts cover the shortfall.
+
+### Which clips are reviewed
+
+Since 2026-12-30 the droplet decides which clips supervisors review, next to the rest of the QC
+logic, so that the selection can be documented and repeated. `scripts/sample_for_review.py` runs
+after every scheduled ASR batch and queues clips in the table `review_items`. The dashboard will
+read that queue through the gateway; until it does, it keeps drawing its own random spot checks.
+
+- **Baseline:** every speaker gets a fixed number of reviewed clips per task type (3 × 4 types = 12),
+  drawn at random from their first 10 eligible clips of that type, so problems surface while they
+  are still recording. Clips a supervisor has already decided count toward it. A speaker with
+  too few clips so far is topped up in later runs.
+- **Flags:** every clip with a concrete signal: `needs_review` on arrival (rule
+  `arrival_needs_review`), and tier-2 levels 1 and 2 (rule `tier2_level`; sentences only today).
+- **Escalation:** once at least 6 of a speaker's baseline clips are decided and at least 2 of them
+  are rejected, 3 more clips per task type are queued, from any point in their recordings. This
+  happens once per speaker.
+- **Eligible:** stored main-study clips that answer an assignment and have passed the arrival checks (not `rejected`, and
+  not still `pending`), aren't duplicates, aren't from test participants and have no supervisor
+  decision yet. Voice notes sent outside a session answer no assignment, so they are never
+  queued and never count toward the baseline, like the targets and exports.
+- **Order and limit:** priority 1 is reviewed first (arrival flags, level 1), then 2 (level 2,
+  baseline, escalation). A run queues at most 400 new items: flags first, then baseline, then
+  escalation. The rest waits for the next run.
+- **Queued once:** a clip is queued at most once per rule. A clip can have several rules (e.g. a
+  baseline clip flagged later), and still counts once toward the baseline. An item becomes
+  `reviewed` when a decision arrives; it stays open if the clip's level later improves.
+- **Repeatable draws:** the draw depends only on the configured seed, the date in Malawi, the
+  speaker, the task type and the clips available at the time. Each item stores the seed and run ID.
+
+The settings are in `config/supervision.yaml` (`review_sampling`): `baseline_per_type`,
+`baseline_from_first`, `task_types`, `flag_rules`, `escalation` (`min_baseline_reviewed`,
+`reject_threshold`, `extra_per_type`), `daily_cap` and `seed`. Each flag rule has a `kind`, which
+picks its check in `src/qc/review_rules.py`: a new rule of an existing kind needs only a config
+entry, and a new kind needs one function. When a tier-2 metric is switched on, or levels are
+extended to spontaneous clips, their flags arrive through `tier2_level` with no change here.
+
+`scripts/review_coverage.py` reports, per speaker and task type, how many clips are eligible,
+queued, reviewed, accepted and rejected.
+
+**Reading the results:** baseline clips are a random sample of *early* clips, so their rejection rate
+describes how speakers start, not the whole collection. Flagged and escalated clips are chosen
+because they look bad, so their rejection rates must not be used as an estimate of overall quality.
 
 ## Final label
 
@@ -155,7 +196,8 @@ assignment.
 - **Movement:** clips only move up by automatic checks; only a human moves a clip to Gold, rejects
   a Silver or Gold clip, or overrides a tier-1 rejection.
 
-- **Measuring Silver quality:** the share of spot-checked Silver clips that supervisors reject
+- **Measuring Silver quality:** the share of Silver clips in the review baseline that supervisors
+  reject, which covers speakers' early clips only,
   estimates how trustworthy Silver is (reported per round and per contributor, and in the dataset
   card), and shows whether tier-2 cut-offs need tightening.
 - **Two minute counts:** *collected minutes* (contributor progress, the bot's rule: everything not

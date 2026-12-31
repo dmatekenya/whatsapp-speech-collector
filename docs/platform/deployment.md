@@ -1041,6 +1041,60 @@ docker compose exec postgres psql -U speech -d speech_collector -c \
    Setting `updated_at` on the changed rows lets the dashboard's incremental sync pick them up.
 3. Update `docs/methodology.md` 8.5 and its decision log, and take a backup before deploying.
 
+### Choosing clips for review
+
+After every scheduled ASR batch and its scoring, `scripts/sample_for_review.py` queues clips for
+supervisors in `review_items`: a baseline per speaker, flagged clips, and more clips from speakers
+with rejected ones ([Recording Quality Assurance](../speech-recordings/quality-assurance.md),
+"Which clips are reviewed"). It needs no cron line of its own. If it fails, the ASR batch is
+unaffected and `data/asr_batches/cron.log` has a line starting "Review sampling".
+
+**First time, on the droplet:**
+
+1. Back up and deploy. This applies migration `c3f8d1a6e094` and mounts
+   `config/supervision.yaml` into the containers:
+
+   ```bash
+   cd /home/dun/WhatsApp-speech-collector
+   ./scripts/backup_db.sh
+   ./scripts/deploy.sh
+   docker compose logs migrate --tail 5      # "Running upgrade b7e4a9c2d031 -> c3f8d1a6e094"
+   ```
+
+   From here, the next scheduled ASR batch also samples. To look at the dry run first without
+   hurry, deploy with `daily_cap: 0` in the config, or well before the next slot.
+
+2. Look first, then run it. Existing clips are included, so the first runs can be large; what goes
+   over `daily_cap` waits for the next run:
+
+   ```bash
+   docker compose exec api python -m scripts.sample_for_review --dry-run
+   docker compose exec api python -m scripts.sample_for_review
+   ```
+
+**Any time:**
+
+```bash
+docker compose exec api python -m scripts.review_coverage
+docker compose exec api python -m scripts.review_coverage --out data/exports/review-coverage-$(date +%F).csv
+docker compose exec api python -m scripts.sample_for_review --participants P0034,P0035 --dry-run
+```
+
+**Change or pause:** edit `config/supervision.yaml` **on the droplet** with `nano`. It applies at the
+next run, and must also be copied into the repo, as for `config/asr_batch.yaml`. A mistake in the
+file stops the sampler with a list of problems, but not the ASR batch.
+
+- **Pause everything:** `daily_cap: 0`. Reviewed items are still marked. For one manual ASR batch
+  with `--scheduled`, add `--no-sampling`.
+- **Switch one flag rule off:** `enabled: false`. Its open items stay in the queue. To clear them too:
+
+  ```bash
+  docker compose exec api python -m scripts.sample_for_review --cancel-rule tier2_level --dry-run
+  docker compose exec api python -m scripts.sample_for_review --cancel-rule tier2_level
+  ```
+
+  Cancelled clips are not queued again under that rule, even if it is switched on later.
+
 ---
 
 ## 7. Troubleshooting {#7-troubleshooting}

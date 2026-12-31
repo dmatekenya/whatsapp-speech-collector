@@ -1,0 +1,43 @@
+# ===========
+# SUPERVISION
+# ===========
+# config/supervision.yaml: which clips supervisors review (tier 3). Read by
+# scripts/sample_for_review.py (src/qc/review_sampling.py), which runs after every scheduled
+# ASR batch and queues clips in the table review_items; the dashboard only shows that queue.
+# The design is in docs/speech-recordings/quality-assurance.md ("Which clips are reviewed").
+#
+# Checked when loaded: a bad value stops the sampler with a clear error (never the ASR batch).
+# On the droplet this file is mounted into the containers, so an edit there (with nano) applies
+# at the next run. To see the effect first:
+#   docker compose exec api python -m scripts.sample_for_review --dry-run
+# To pause: daily_cap: 0. Reviewed items are still marked, but nothing new is queued.
+
+# ===============
+# REVIEW SAMPLING
+# ===============
+review_sampling:
+  baseline_per_type: 3          # reviewed clips per speaker per task type
+  baseline_from_first: 10       # draw from each speaker's first N eligible clips of that type
+  task_types: [sentence, image, conversation_starter, free_speech]   # must match assignment_settings task_types
+  # Flag rules: each is a named check that queues clips with reason "flag" and rule = its name.
+  # kind picks the evaluator in src/qc/review_rules.py; adding a rule of an existing kind is a
+  # config change only. enabled: false keeps the rule defined but inactive. Any rule can have
+  # task_types: all (the default) or a list. priority: 1 = review first.
+  flag_rules:
+    arrival_needs_review:
+      kind: qc_status              # tier 1: recordings.qc_status in values
+      values: [needs_review]
+      priority: 1
+      enabled: true
+    tier2_level:
+      kind: tier2_level            # tier 2: recordings.qc_tier2 <= max_level
+      max_level: 2                 # 1 and 2 (qc_tier2.yaml: 2 = review queue, 1 = top of queue)
+      task_types: all              # or a list; today only sentences get a level
+      priority_by_level: {1: 1, 2: 2}
+      enabled: true
+  escalation:
+    min_baseline_reviewed: 6    # judge only once this many baseline clips have a decision
+    reject_threshold: 2         # this many rejected baseline clips triggers escalation
+    extra_per_type: 3           # extra clips per task type for that speaker
+  daily_cap: 400                # max new items per run, all reasons (flags first, then baseline, then escalation)
+  seed: 20261231                # base seed; per-run seed = hash(seed, run date, participant, task type)

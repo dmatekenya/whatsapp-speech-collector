@@ -31,7 +31,7 @@ review_sampling:
       enabled: true
     tier2_level:
       kind: tier2_level            # tier 2: recordings.qc_tier2 <= max_level
-      max_level: 2                 # 1 and 2 (qc_tier2.yaml: 2 = review queue, 1 = top of queue)
+      max_level: 1                 # 1 and 2 (qc_tier2.yaml: 2 = review queue, 1 = top of queue)
       task_types: all              # or a list; today only sentences get a level
       priority_by_level: {1: 1, 2: 2}
       enabled: true

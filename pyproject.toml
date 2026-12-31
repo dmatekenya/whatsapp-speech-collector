@@ -59,7 +59,7 @@ analysis = [
 	# uses torchaudio.AudioMetaData (removed in torchaudio 2.9) and hf_hub_download's
 	# use_auth_token (removed in huggingface_hub 1.0)
 	"torchaudio<2.9",
-	"huggingface-hub<1.0",
+	"huggingface-hub<3.0",
 ]
 
 [tool.codespell]

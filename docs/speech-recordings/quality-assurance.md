@@ -128,7 +128,8 @@ read that queue through the gateway; until it does, it keeps drawing its own ran
   are still recording. Clips a supervisor has already decided count toward it. A speaker with
   too few clips so far is topped up in later runs.
 - **Flags:** every clip with a concrete signal: `needs_review` on arrival (rule
-  `arrival_needs_review`), and tier-2 levels 1 and 2 (rule `tier2_level`; sentences only today).
+  `arrival_needs_review`), and tier-2 level 1 (rule `tier2_level`; sentences only today,
+  CER above 0.40). Level 2 clips are not queued by this rule (`max_level: 1`).
 - **Escalation:** once at least 6 of a speaker's baseline clips are decided and at least 2 of them
   are rejected, 3 more clips per task type are queued, from any point in their recordings. This
   happens once per speaker.
@@ -136,8 +137,8 @@ read that queue through the gateway; until it does, it keeps drawing its own ran
   not still `pending`), aren't duplicates, aren't from test participants and have no supervisor
   decision yet. Voice notes sent outside a session answer no assignment, so they are never
   queued and never count toward the baseline, like the targets and exports.
-- **Order and limit:** priority 1 is reviewed first (arrival flags, level 1), then 2 (level 2,
-  baseline, escalation). A run queues at most 400 new items: flags first, then baseline, then
+- **Order and limit:** priority 1 is reviewed first (arrival flags, level 1), then 2
+  (baseline, escalation). A run queues at most 400 new items: flags first, then baseline, then
   escalation. The rest waits for the next run.
 - **Queued once:** a clip is queued at most once per rule. A clip can have several rules (e.g. a
   baseline clip flagged later), and still counts once toward the baseline. An item becomes

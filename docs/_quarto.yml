@@ -27,6 +27,7 @@ project:
     - platform/supervision.md
     - platform/plans/supervision-dashboard-plan.md
     - platform/plans/supervision-qc-contract.md
+    - platform/plans/review-sampling-proposal.md
     - platform/supervision-study-contract.md
     - platform/dashboard/updates-2026-11-11.md
     - speech-recordings/methodology.md
@@ -106,6 +107,7 @@ website:
             contents:
               - platform/plans/supervision-dashboard-plan.md
               - platform/plans/supervision-qc-contract.md
+              - platform/plans/review-sampling-proposal.md
               - platform/supervision-study-contract.md
               - platform/dashboard/updates-2026-11-11.md
       - section: "Speech Recordings"

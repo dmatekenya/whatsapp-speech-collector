@@ -47,6 +47,8 @@ x-app: &app
     - ./config/asr_batch.yaml:/app/config/asr_batch.yaml:ro
     # Tier-2 cut-offs, the same way: edit on the droplet, bump thresholds_version, re-score.
     - ./config/qc_tier2.yaml:/app/config/qc_tier2.yaml:ro
+    # Which clips supervisors review: edit on the droplet; applies at the next sampling run.
+    - ./config/supervision.yaml:/app/config/supervision.yaml:ro
   restart: unless-stopped
 
 services:

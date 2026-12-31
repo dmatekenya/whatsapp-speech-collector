@@ -86,7 +86,7 @@ from src.tasks.config import LanguageSettings, get_collection_config  # noqa: E4
 
 FAKE_PHONE_PREFIX = "+1555010"  # fictional range
 TABLES = (
-    "calibration_clip_checks, calibration_clips, calibration_state, qc_human_reviews, qc_results,"
+    "calibration_clip_checks, calibration_clips, calibration_state, review_items, qc_human_reviews, qc_results,"
     " transcripts, asr_batches, outbound_messages, conversation_state, assignments, sessions,"
     " recordings, inbound_messages, enrollment_activations, enrollments, participants,"
     " prompt_retirements, prompts"

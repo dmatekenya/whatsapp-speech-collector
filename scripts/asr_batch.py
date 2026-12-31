@@ -8,6 +8,9 @@ Run it through the wrapper, which picks uv (laptop) or the api container (drople
     ./scripts/asr_batch.sh --recordings 120,121 --force --model whisper_v1
     ./scripts/asr_batch.sh --scheduled          (hourly from cron: runs only at a slot)
 
+A scheduled batch ends by queueing clips for supervisors (scripts/sample_for_review.py), after
+tier-2 scoring, so flags use the new levels; --no-sampling skips that. It never fails the batch.
+
 Selection: stored recordings of registered participants with a WAV on disk;
 not rejected at arrival (empty, too_short, too_long, no_speech, not_recorded);
 not duplicates; not test participants (unless --include-test or
@@ -42,6 +45,7 @@ from src.asr.config import (
     get_asr_config,
 )
 from src.logging_config import setup_logging
+from src.qc.review_sampling import sample_after_batch
 from src.storage.audio import get_audio_storage
 from src.storage.db import get_sync_engine, get_sync_sessionmaker
 
@@ -84,6 +88,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--limit", type=_positive, metavar="N", help="at most N clips")
     parser.add_argument("--dry-run", action="store_true", help="select and report; no Modal call, nothing saved")
     parser.add_argument("--scheduled", action="store_true", help="for cron: run only at a schedule slot, once")
+    parser.add_argument("--no-sampling", action="store_true", help="with --scheduled: don't queue clips for review afterwards")
     args = parser.parse_args(argv)
     if args.since and args.until and args.since > args.until:
         parser.error("--since is after --until")
@@ -207,6 +212,9 @@ def main(argv: list[str] | None = None, transcriber: Transcriber | None = None, 
         print(f"Not started: {exc}.", file=sys.stderr)
         return 0 if args.scheduled else 3
     print_report(report)
+    # "partial" too: one clip that keeps failing must not stop the review queue.
+    if args.scheduled and not args.no_sampling and report.status in ("completed", "partial"):
+        sample_after_batch(factory)
     return 0 if report.status == "completed" else 1
 
 

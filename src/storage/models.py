@@ -34,6 +34,9 @@ QC_STATUSES = ("pending", "accepted", "rejected", "needs_review")
 QC_TIER3_DECISIONS = ("accept", "reject")
 QC_TIER3_REASONS = ("wrong_sentence", "no_speech", "noise", "unclear", "not_own_voice", "not_chichewa", "other")
 QC_FINAL_LABELS = ("bronze", "silver", "gold", "rejected")
+# Why a clip is in the tier-3 review queue (src/qc/review_sampling.py); manual: added by hand.
+REVIEW_REASONS = ("baseline", "flag", "escalation", "manual")
+REVIEW_ITEM_STATUSES = ("open", "reviewed", "cancelled")
 SESSION_STATUSES = ("active", "completed", "paused", "abandoned")
 ASSIGNMENT_STATUSES = ("sent", "recorded", "accepted", "rejected", "expired", "skipped")
 # contributor: they tapped or typed Skip; retake_limit: automatic, after too many failed retakes.
@@ -756,3 +759,44 @@ class QcHumanReview(Base):
     )
     # When the contributor was told about the decision (planned digest); set once.
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewItem(Base):
+    """One clip queued for tier-3 review under one rule, by scripts/sample_for_review.py.
+
+    A clip can have several items, one per rule. Items are never deleted: open becomes
+    reviewed once qc_human_reviews has a row for the recording, or cancelled by hand.
+    """
+
+    __tablename__ = "review_items"
+    __table_args__ = (
+        UniqueConstraint("recording_id", "rule", name="uq_review_items_recording_rule"),
+        CheckConstraint(_in_check("reason", REVIEW_REASONS), name="ck_review_items_reason"),
+        CheckConstraint(_in_check("status", REVIEW_ITEM_STATUSES), name="ck_review_items_status"),
+        Index("ix_review_items_participant_type_reason", "participant_id", "task_type", "reason"),
+        Index("ix_review_items_rule", "rule"),
+        Index("ix_review_items_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    recording_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("recordings.id", name="fk_review_items_recording_id"), nullable=False
+    )
+    participant_id: Mapped[str] = mapped_column(Text, nullable=False)  # as on the recording
+    # The assignment's prompt_type (clips without an assignment are never queued).
+    task_type: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # baseline, escalation, manual, or a flag rule's name in config/supervision.yaml.
+    rule: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[int] = mapped_column(SmallInteger, nullable=False)  # 1 = review first
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=sql_text("'{}'::jsonb")
+    )
+    run_id: Mapped[str | None] = mapped_column(Text)  # the sampler run; None if added by hand
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )

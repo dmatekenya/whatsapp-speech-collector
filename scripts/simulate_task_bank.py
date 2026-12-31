@@ -52,7 +52,7 @@ from src.tasks.config import CollectionConfig, get_collection_config
 START = datetime(2026, 11, 2, 8, 0, tzinfo=UTC)
 PROMPT_COLUMNS = ("prompt_id", "prompt_type", "text", "normalized_text", "flags", "active", "source_file")
 SIM_TABLES = (
-    "calibration_clip_checks, calibration_clips, calibration_state, qc_human_reviews, qc_results,"
+    "calibration_clip_checks, calibration_clips, calibration_state, review_items, qc_human_reviews, qc_results,"
     " transcripts, asr_batches, outbound_messages, conversation_state, assignments, sessions,"
     " recordings, inbound_messages, enrollment_activations, enrollments, participants,"
     " prompt_retirements, prompts"

@@ -1,0 +1,267 @@
+/* Masakhane V1500.1: targeted, presentational enhancement to the existing
+   independent administrator assessment. No form/permission/decision logic. */
+.msk-admin-review-v1500-1 {
+  --msk-v1500-line: #e2e8f0;
+  --msk-v1500-ink: #15253b;
+  --msk-v1500-muted: #56657a;
+  --msk-v1500-accent: #6351cf;
+  --msk-v1500-soft: #f8f9ff;
+  container-type: inline-size;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: var(--msk-v1500-ink);
+}
+.msk-admin-review-v1500-1,
+.msk-admin-review-v1500-1 * {box-sizing: border-box;}
+.msk-admin-review-v1500-1 .msk-admin-review-heading {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 17px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--msk-v1500-line);
+}
+.msk-admin-review-v1500-1 .msk-admin-review-heading > :first-child {
+  margin: 0 !important;
+  font-size: clamp(1.04rem, 1.5vw, 1.22rem) !important;
+  line-height: 1.32 !important;
+  letter-spacing: -.015em;
+  font-weight: 750;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-info {
+  position: relative;
+  flex: 0 0 auto;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-info-button {
+  appearance: none;
+  width: 29px;
+  height: 29px;
+  min-width: 29px;
+  min-height: 29px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #bec8d9;
+  border-radius: 50%;
+  background: #fff;
+  color: #52647c;
+  font: 700 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-info-button:hover,
+.msk-admin-review-v1500-1 .msk-admin-review-info-button:focus-visible {
+  background: #f0efff;
+  color: #4b3bac;
+  border-color: #a39be5;
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px #e5e2ff;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-info-popover {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 9px);
+  width: min(330px, 75vw);
+  background: #fff;
+  border: 1px solid #d8dfee;
+  border-radius: 11px;
+  box-shadow: 0 12px 34px rgba(30, 42, 70, .14);
+  z-index: 200;
+  padding: 13px 15px;
+  color: #405169;
+  font-size: .84rem;
+  font-weight: 450;
+  line-height: 1.55;
+  text-align: left;
+}
+/* Hover is intentionally scoped separately so tap devices use the button. */
+@media (hover: hover) {
+  .msk-admin-review-v1500-1 .msk-admin-review-info:hover .msk-admin-review-info-popover {display:block;}
+}
+.msk-admin-review-v1500-1 .msk-admin-review-info.is-open .msk-admin-review-info-popover {display:block;}
+.msk-admin-review-v1500-1 .msk-admin-review-original-note {display:none !important;}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-set,
+.msk-admin-review-v1500-1 .msk-admin-review-condition-set {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin: 0 0 18px !important;
+  padding: 18px !important;
+  border: 1px solid var(--msk-v1500-line) !important;
+  background: #fff !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 2px rgba(18, 30, 50, .025);
+}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-set legend,
+.msk-admin-review-v1500-1 .msk-admin-review-condition-set legend {
+  max-width: 100%;
+  padding: 0 8px 0 2px !important;
+  margin: 0 !important;
+  font-size: .9rem !important;
+  font-weight: 720 !important;
+  color: var(--msk-v1500-ink) !important;
+  line-height: 1.4 !important;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-grid {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  display: grid !important;
+  grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+  gap: 10px !important;
+  align-items: stretch !important;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option {
+  min-width: 0 !important;
+  min-height: 75px !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 13px 12px !important;
+  border: 1px solid #d8dfec !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  color: #263851 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  text-align: left !important;
+  cursor: pointer;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.4 !important;
+  font-size: .86rem !important;
+  transition: border-color .12s, background-color .12s, box-shadow .12s;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option:hover {background: #f7f7ff !important;border-color:#b1a9ea !important;}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option:focus-within {outline:2px solid #aea7f6;outline-offset:2px;}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option.is-selected,
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option:has(input[type="radio"]:checked) {
+  background: #f1efff !important;
+  border-color: #7868d6 !important;
+  box-shadow: inset 0 0 0 1px #7868d6;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-decision-option input[type="radio"] {
+  flex: 0 0 auto;
+  width: 17px !important;
+  height: 17px !important;
+  margin: 0 !important;
+  accent-color: var(--msk-v1500-accent);
+}
+.msk-admin-review-v1500-1 .msk-admin-review-condition-grid {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 9px !important;
+  align-items: center;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-condition-chip {
+  display: inline-flex !important;
+  width: auto !important;
+  min-height: 42px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  border-radius: 9px !important;
+  border: 1px solid #dbe1ea !important;
+  background: #f9fafc !important;
+  color: #35455e !important;
+  font-size: .8rem !important;
+  line-height: 1.3 !important;
+  cursor: pointer;
+  white-space: normal !important;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-condition-chip:hover {background: #f2f1ff !important;border-color:#bbb5eb !important;}
+.msk-admin-review-v1500-1 .msk-admin-review-condition-chip.is-selected,
+.msk-admin-review-v1500-1 .msk-admin-review-condition-chip:has(input[type="checkbox"]:checked) {
+  background: #f1efff !important;
+  color: #34288b !important;
+  border-color: #9186df !important;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-condition-chip input[type="checkbox"] {
+  flex:0 0 auto;
+  width:16px !important;
+  height:16px !important;
+  margin:0 !important;
+  accent-color:var(--msk-v1500-accent);
+}
+.msk-admin-review-v1500-1 textarea.msk-admin-review-comment {
+  display: block;
+  box-sizing:border-box !important;
+  width: 100% !important;
+  max-width:100% !important;
+  min-height: 92px !important;
+  border-radius: 10px !important;
+  border: 1px solid #d6deeb !important;
+  background: #fff !important;
+  padding: 13px 14px !important;
+  color: #182b44 !important;
+  font-size:.88rem; line-height:1.55; font-family:inherit; font-weight:400;
+  resize: vertical;
+}
+.msk-admin-review-v1500-1 textarea.msk-admin-review-comment:focus {outline:2px solid #b9b0fa;outline-offset:1px;border-color:#6d5bd1 !important;}
+.msk-admin-review-v1500-1 .msk-admin-review-listened {
+  display: flex !important;
+  align-items: center !important;
+  gap:10px !important;
+  margin:14px 0 16px !important;
+  padding: 12px 14px !important;
+  border: 1px solid #e2e4f3 !important;
+  border-radius: 10px !important;
+  background: #f7f7fe !important;
+  color:#3a4862 !important;
+  font-size: .83rem !important;
+  line-height:1.45;
+}
+.msk-admin-review-v1500-1 .msk-admin-review-listened input[type="checkbox"] {
+  width: 17px !important;
+  height: 17px !important;
+  flex:0 0 auto;
+  margin:0 !important;
+  accent-color:var(--msk-v1500-accent);
+}
+.msk-admin-review-v1500-1 .msk-admin-review-submit {
+  margin:0 0 20px !important;
+  min-height:42px !important;
+  padding:10px 19px !important;
+  border-radius:9px !important;
+  background: var(--msk-v1500-accent) !important;
+  border:1px solid var(--msk-v1500-accent) !important;
+  color:#fff !important;
+  font-weight:700 !important;
+  font-size:.84rem !important;
+  line-height:1.35 !important;
+  cursor:pointer;
+  box-shadow: 0 2px 7px rgba(78,62,150,.12);
+}
+.msk-admin-review-v1500-1 .msk-admin-review-submit:not(:disabled):hover {background:#4f40b2 !important;}
+.msk-admin-review-v1500-1 .msk-admin-review-submit:focus-visible {outline:3px solid #aaa2ec;outline-offset:3px;}
+.msk-admin-review-v1500-1 .msk-admin-review-submit:disabled {opacity:.58;cursor:not-allowed;}
+.msk-admin-review-v1500-1 .msk-admin-review-history-heading {
+  margin-top: 8px !important;
+  padding-top: 17px !important;
+  border-top: 1px solid var(--msk-v1500-line);
+  font-size: .95rem !important;
+  line-height:1.4 !important;
+  font-weight:720 !important;
+}
+@container (max-width: 710px) {
+  .msk-admin-review-v1500-1 .msk-admin-review-decision-grid {grid-template-columns: repeat(2,minmax(0,1fr)) !important;}
+}
+@container (max-width: 460px) {
+  .msk-admin-review-v1500-1 .msk-admin-review-decision-grid {grid-template-columns: 1fr !important;}
+  .msk-admin-review-v1500-1 .msk-admin-review-decision-set,
+  .msk-admin-review-v1500-1 .msk-admin-review-condition-set {padding:14px !important;}
+  .msk-admin-review-v1500-1 .msk-admin-review-decision-option {min-height: 58px !important;}
+  .msk-admin-review-v1500-1 .msk-admin-review-submit {width:100% !important;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .msk-admin-review-v1500-1 .msk-admin-review-decision-option {transition:none !important;}
+}
+
+/* Fieldsets with inputs directly inside remain functional without wrappers. */
+.msk-admin-review-v1500-1 fieldset.msk-admin-review-decision-grid legend {grid-column:1 / -1;}
+.msk-admin-review-v1500-1 fieldset.msk-admin-review-condition-grid legend {flex-basis:100%;}

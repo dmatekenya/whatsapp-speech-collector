@@ -8,4 +8,4 @@ echo
 export MASAKHANE_QC_REVIEW_TOKEN
 php tools/configure_qc_token.php
 unset MASAKHANE_QC_REVIEW_TOKEN
-php tools/check_qc_connection.php
+echo 'Token stored. Next run php tools/toggle_qc_writeback.php --enable after verifying the QC schema and gateway state.'

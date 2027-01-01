@@ -1,0 +1,39 @@
+/* V88: scoped, role-gated read-only detail cards and table. */
+.pa-overview .pa-stats>.pa-metric{display:block;text-align:left;min-width:0;background:var(--subtle,#f5f6fb);border:1px solid var(--border,#e5e8ef);padding:12px 9px;border-radius:10px;font:inherit;color:var(--text,#172643)}
+.pa-overview .pa-stats>.pa-metric small{display:block;font-size:10px;line-height:1.35;min-height:28px;color:var(--muted,#72809a)}
+.pa-overview .pa-stats>.pa-metric strong{display:block;margin-top:4px;font-size:20px;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:inherit}
+.pa-overview .pa-stats>.pa-metric-open{cursor:pointer;transition:border-color .12s ease,box-shadow .12s ease}
+.pa-overview .pa-stats>.pa-metric-open:hover,.pa-overview .pa-stats>.pa-metric-open:focus-visible{border-color:#7862e4;box-shadow:0 0 0 2px rgba(108,83,219,.11);outline:none}
+.pa-metric-hint{display:block;margin-top:4px;color:#6551cc;font-size:10px;font-weight:700}
+.pa-record-viewer[hidden]{display:none!important}
+.pa-record-viewer{scroll-margin-top:100px;margin:25px 0 10px;padding:20px;border-radius:18px;background:var(--surface,#fff);border:1px solid var(--border,#e4e9f4)}
+.pa-record-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pa-record-head h2{margin:7px 0;font-size:22px;color:var(--text,#1a2845)}
+.pa-record-head p{margin:0;color:var(--muted,#6d7890);font-size:13px}
+.pa-record-filter{margin:18px 0 12px;display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.pa-record-filter label{display:grid;gap:6px;font-size:12px;color:var(--muted,#6d7890);flex:1 1 190px}
+.pa-record-filter select{height:41px;border:1px solid var(--border,#d5ddec);border-radius:8px;padding:0 12px;background:var(--surface,#fff);color:var(--text,#172643);min-width:0;width:100%}
+#pa-record-status{font-size:12px;color:var(--muted,#687793);margin:14px 0}
+#pa-record-status[data-state=error]{color:#b94848}
+.pa-record-scroll{max-width:100%;overflow-x:auto;border:1px solid var(--border,#e5e8ef);border-radius:10px}
+.pa-record-table{border-collapse:collapse;width:100%;min-width:750px;font-size:12px;color:var(--text,#152642)}
+.pa-record-table th{text-align:left;background:var(--subtle,#f5f7fb);white-space:nowrap;padding:13px 12px;font-size:10px;letter-spacing:.03em;color:var(--muted,#6e7890)}
+.pa-record-table td{padding:12px;border-top:1px solid var(--border,#e5e8ef);vertical-align:top;line-height:1.55}
+.pa-record-table td:first-child{max-width:380px;min-width:240px}
+.pa-record-table .pa-record-text{margin:0;white-space:normal;overflow-wrap:anywhere;font-weight:550}
+.pa-record-tag{display:inline-block;font-size:10px;color:#5544bb;margin-top:5px;background:#eeebff;padding:3px 8px;border-radius:6px}
+.pa-record-link{display:block;margin-top:7px;font-size:11px;color:#6853da}
+.pa-record-empty{padding:28px;color:var(--muted,#768199);text-align:center}
+.pa-record-pager{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:14px;font-size:12px}
+.r1-filter-note{margin:4px 0 14px;color:var(--muted,#65768d);font-size:12px}
+#r1-root .r1-picture-preview{padding:6px 10px;font-size:12px;white-space:nowrap}
+[data-theme=dark] .pa-overview .pa-stats>.pa-metric,[data-theme=dark] .pa-record-viewer{background:#1a2840;border-color:#36455e;color:#f1f4fd}
+[data-theme=dark] .pa-record-table th{background:#24324c;color:#c5d1e4}
+[data-theme=dark] .pa-record-table,[data-theme=dark] .pa-record-table td{color:#e3eaf6;border-color:#394961}
+@media(max-width:650px){.pa-record-viewer{padding:14px}.pa-record-head h2{font-size:18px}.pa-record-pager{justify-content:space-between}.pa-record-filter{display:grid}.pa-record-filter label{min-width:0}}
+
+.pa-record-preview{margin-top:7px;display:block;border:0;background:transparent;cursor:zoom-in;padding:0;text-align:left}
+.pa-record-preview img{width:84px;height:64px;object-fit:cover;border-radius:7px;border:1px solid var(--border,#e5e8ef)}
+.pa-picture-overlay{position:fixed;inset:0;z-index:9999;background:rgba(6,13,28,.92);display:grid;place-items:center;padding:70px 18px 18px}
+.pa-picture-overlay img{max-width:min(96vw,1200px);max-height:83vh;object-fit:contain}
+.pa-picture-close{position:absolute;right:22px;top:18px;padding:10px 18px;background:white;border:0;border-radius:8px;cursor:pointer}

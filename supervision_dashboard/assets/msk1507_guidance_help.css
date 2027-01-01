@@ -1,0 +1,10 @@
+/* Masakhane V1507 shared contextual help. Original information remains available. */
+.msk1507-hintized{display:inline-flex!important;align-items:center!important;min-height:18px!important;max-width:100%;white-space:normal}
+.msk1507-help-trigger{display:inline-grid!important;place-items:center!important;flex:none;width:19px;height:19px;border:1px solid #b9c7d8;border-radius:50%;font:700 12px/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:#576d85;background:#fff;cursor:help;user-select:none;vertical-align:middle;box-shadow:none;outline-offset:3px;touch-action:manipulation}
+.msk1507-help-trigger:hover,.msk1507-help-trigger:focus-visible,.msk1507-help-trigger[aria-expanded="true"]{color:#136b64;border-color:#399c92;background:#e9f7f4;outline:2px solid #8dcac4}
+.msk1507-help-popover{position:fixed;z-index:2147483000;box-sizing:border-box;width:max-content;max-width:min(370px,calc(100vw - 24px));min-width:180px;padding:12px 14px;border:1px solid #bfd2d8;border-radius:10px;color:#21354d;background:#fff;font:400 13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 12px 30px rgba(18,42,68,.18);pointer-events:auto}
+.msk1507-help-popover[hidden]{display:none!important}
+.metric-desc.msk1507-hintized,.stat-desc.msk1507-hintized,.metric-description.msk1507-hintized{margin-top:6px!important}
+html[data-theme="dark"] .msk1507-help-trigger,body.dark .msk1507-help-trigger{background:#203145;border-color:#637b91;color:#e4edf5}
+html[data-theme="dark"] .msk1507-help-popover,body.dark .msk1507-help-popover{background:#1c2a3b;border-color:#52677c;color:#e8eff8}
+@media (prefers-reduced-motion:reduce){.msk1507-help-popover,.msk1507-help-trigger{transition:none}}

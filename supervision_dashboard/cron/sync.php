@@ -4,5 +4,10 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require dirname(__DIR__).'/app/bootstrap.php';
 require dirname(__DIR__).'/app/integration.php';
-try{$r=sync_production();echo 'OK '.gmdate('c').' stored='.$r['stored'].' imported='.$r['rows'].PHP_EOL;}
-catch(Throwable $e){sync_failed('Scheduled HTTPS production sync failed');error_log('SpeechQuality cron sync: '.$e->getMessage());fwrite(STDERR,'FAIL: authorized production sync unavailable'.PHP_EOL);exit(1);}
+try{$r=sync_production_compatible();echo 'OK '.gmdate('c').' stored='.$r['stored'].' imported='.$r['rows'].PHP_EOL;}
+catch(Throwable $e){
+ $safe=mbcut(preg_replace('~(?:Bearer\s+)?[A-Za-z0-9_-]{64,}~','[redacted]',$e->getMessage())??'Sync error',260);
+ sync_failed('Production metadata sync: '.$safe);
+ error_log('SpeechQuality cron sync: '.$safe);
+ fwrite(STDERR,'FAIL: '.get_class($e).': '.$safe.PHP_EOL);exit(1);
+}

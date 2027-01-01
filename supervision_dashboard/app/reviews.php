@@ -2,7 +2,13 @@
 declare(strict_types=1);
 /** Dunstan contract: Hostinger authenticates reviewer + assignments; DO is authoritative. */
 function production_write_configured(): bool {
- $c=cfg(); return sync_ready() && !empty($c['review_api_token']) && strlen((string)$c['review_api_token'])>=48;
+ // OFF by default. The production owner alone sets up the writer account and
+ // enables SUPERVISION_WRITES_ENABLED=1 after restored-DB validation.
+ // Hostinger additionally requires this independent private/config.php flag.
+ $c=cfg();
+ return ($c['qc_writeback_enabled']??false)===true && sync_ready()
+   && isset($c['review_api_token']) && is_string($c['review_api_token'])
+   && strlen($c['review_api_token'])>=48;
 }
 function production_review_gateway(string $method,string $path,?array $data=null): array {
  if(!production_write_configured())throw new RuntimeException('Production human-review connection is not configured');
@@ -14,9 +20,11 @@ function production_review_gateway(string $method,string $path,?array $data=null
    CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>22,CURLOPT_FOLLOWLOCATION=>false,
    CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_MAXREDIRS=>0]);
  if($data!==null)curl_setopt($ch,CURLOPT_POSTFIELDS,json_encode($data,JSON_THROW_ON_ERROR));
- $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);curl_close($ch);
- if($body===false)throw new RuntimeException('Production review connection unavailable');
- if($status===409)throw new DomainException('The Tier 3 decision changed or this request conflicts. Refresh before retrying.');
+ $body=curl_exec($ch);$error=curl_error($ch);$status=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);curl_close($ch);
+ if($body===false)throw new RuntimeException('Production review connection unavailable: '.mbcut($error,90));
+ if($status===409)throw new DomainException('Tier 3 state changed; refresh before submitting.');
+ if($status===422)throw new DomainException('Review rejected by owner QC rules; verify rejection reason and note.');
+ if($status===503)throw new RuntimeException('Production review confirmation is temporarily unavailable; retry the same operation.');
  if($status!==200)throw new RuntimeException('Production review not confirmed (HTTP '.$status.').');
  $result=json_decode($body,true,20,JSON_THROW_ON_ERROR);
  if(!is_array($result))throw new RuntimeException('Invalid production confirmation');
@@ -27,6 +35,10 @@ function official_write_status(): string {
  try{$r=production_review_gateway('GET','/v1/supervision/write-status');
   return !empty($r['enabled'])&&($r['mode']??'')==='human-review'&&($r['decisions']??null)===['accept','reject']&&($r['collector_qc_mutation']??true)===false?'ready':'disabled';
  }catch(Throwable){return 'unavailable';}
+}
+function review_note_length(string $note): int {
+ if(!preg_match('//u',$note))throw new DomainException('Invalid UTF-8 review note');
+ return function_exists('mb_strlen')?mb_strlen($note,'UTF-8'):(int)preg_match_all('/./us',$note);
 }
 function new_operation_key(): string {
  $b=random_bytes(16);$b[6]=chr((ord($b[6])&0x0f)|0x40);$b[8]=chr((ord($b[8])&0x3f)|0x80);

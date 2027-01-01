@@ -1,0 +1,4 @@
+.msk1506-queue-card{cursor:pointer!important;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.msk1506-queue-card:hover{border-color:#15847b!important;box-shadow:0 2px 12px rgba(15,118,110,.10)}
+.msk1506-queue-card:focus-visible{outline:3px solid #0d9488;outline-offset:3px}
+.msk1506-queue-card::after{content:'View recordings';display:block;font-size:11px;color:#147d75;margin-top:8px;font-weight:600}

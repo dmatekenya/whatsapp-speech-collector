@@ -1,0 +1,155 @@
+#r1-root{font-family:Arial,"Segoe UI",sans-serif;color:#122344;background:#f3f5fb;--border:#dce4f1;--accent:#6150e8;--soft:#f8faff}
+#r1-root, #r1-root *{box-sizing:border-box}
+#r1-root{margin:0}
+#r1-root button, #r1-root select, #r1-root textarea, #r1-root input{font:inherit}
+#r1-root button{cursor:pointer}
+#r1-root button:focus-visible, #r1-root select:focus-visible, #r1-root textarea:focus-visible, #r1-root a:focus-visible{outline:3px solid #b0a5ff;outline-offset:2px}
+#r1-root .shell{display:flex;min-height:100vh}
+#r1-root .side{width:236px;flex:none;background:#111b33;color:#fff;padding:22px 13px;display:flex;flex-direction:column;gap:10px}
+#r1-root .brand{display:flex;align-items:center;gap:12px;font-weight:800;margin-bottom:26px}
+#r1-root .brand small, #r1-root .user-pill small{display:block;font-size:10px;letter-spacing:.09em;opacity:.75;margin-top:3px}
+#r1-root .brandmark{background:linear-gradient(135deg,#8472ff,#5545dc);padding:13px;border-radius:13px}
+#r1-root .side-heading{font-size:11px;letter-spacing:.15em;color:#9aaacc;font-weight:750;margin:5px 10px}
+#r1-root .side-link{text-align:left;text-decoration:none;color:#c6d1e8;background:none;border:0;border-radius:10px;font-weight:700;font-size:13px;padding:13px 14px}
+#r1-root .side-link:hover, #r1-root .side-link.active{background:#27284c;color:#fff}
+#r1-root .side-bottom{font-size:11px;color:#aebbd4;margin-top:auto}
+#r1-root .main{flex:1;min-width:0}
+#r1-root .top{height:66px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 30px;color:#60728c;font-size:13px}
+#r1-root .sep{color:#b9c3d4;padding:0 10px}
+#r1-root .user-pill{font-weight:700;text-align:right;color:#1a2b49}
+#r1-root .content{max-width:1460px;padding:27px 30px 60px;margin:auto}
+#r1-root .eyebrow{font-size:11px;letter-spacing:.16em;color:var(--accent);font-weight:800}
+#r1-root .heading{display:flex;justify-content:space-between;gap:20px;align-items:center;margin:8px 0 25px}
+#r1-root h1{font-size:27px;margin:0 0 7px}
+#r1-root h2{font-size:18px;margin:0 0 5px}
+#r1-root h3{font-size:16px;margin:0}
+#r1-root p{margin:0;color:#637490;line-height:1.5;font-size:13px}
+#r1-root .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#r1-root .stat, #r1-root .section, #r1-root .panel{background:white;border:1px solid var(--border);border-radius:13px;box-shadow:0 2px 10px #13223b05}
+#r1-root .stat{padding:17px}
+#r1-root .stat small{display:block;font-size:11px;color:#71819e;margin-bottom:6px}
+#r1-root .stat strong{font-size:23px}
+#r1-root .section{padding:20px;margin-bottom:18px}
+#r1-root .card-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:17px}
+#r1-root .btn{border:1px solid transparent;border-radius:9px;padding:11px 15px;font-size:12px;font-weight:750;white-space:nowrap}
+#r1-root .btn.primary{background:var(--accent);color:#fff}
+#r1-root .btn.primary:hover{background:#4b39d8}
+#r1-root .btn.secondary{border-color:#d7dff0;background:#fff;color:#344969}
+#r1-root .btn:disabled{opacity:.45;cursor:not-allowed}
+#r1-root .notice{border:1px solid #c7d9fc;color:#254d8c;background:#f0f5ff;padding:13px 16px;border-radius:10px;margin:0 0 15px;font-size:13px}
+#r1-root .notice.success{background:#edf8f1;border-color:#bdddc9;color:#236f43}
+#r1-root .notice.warning{background:#fff5ed;border-color:#f2d1ae;color:#87511e}
+#r1-root .workspace{display:grid;grid-template-columns:minmax(330px,1.13fr) minmax(310px,.87fr);gap:15px}
+#r1-root .panel{padding:20px}
+#r1-root .panel-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+#r1-root .panel-title small{display:block;color:#657a9c;font-size:11px;margin-top:5px;font-family:monospace}
+#r1-root .image-wrap{min-height:330px;display:grid;place-items:center;border:1px solid #dce4f0;border-radius:10px;background:#f0f3f9;overflow:hidden}
+#r1-root .image-wrap img{max-width:100%;max-height:460px;object-fit:contain}
+#r1-root .meta{font-size:12px;color:#6a7d98;margin-top:13px;display:flex;gap:15px;flex-wrap:wrap}
+#r1-root .empty{background:#f8faff;border:1px dashed var(--border);border-radius:11px;padding:28px;color:#60728c;text-align:center;font-size:13px}
+#r1-root .field{margin-top:16px}
+#r1-root .label{display:block;font-size:12px;font-weight:750;color:#273c60;margin-bottom:8px}
+#r1-root .options{display:flex;gap:9px}
+#r1-root .option{border:1px solid #d7e0ef;background:#fff;color:#364766;border-radius:8px;padding:11px 27px}
+#r1-root .option.chosen{background:#f0ebff;color:#5038c4;border-color:#6855e7}
+#r1-root select, #r1-root textarea, #r1-root input:not([type=checkbox]){width:100%;border:1px solid #d4dfed;border-radius:9px;padding:10px 12px;background:#fff;color:#243c5e;max-width:100%}
+#r1-root textarea{min-height:65px;resize:vertical;margin-top:10px}
+#r1-root .help{display:inline-grid;place-items:center;border:1px solid #cdd7e8;border-radius:50%;background:#f1f4fa;color:#567097;width:21px;height:21px;font-size:12px;margin-left:5px}
+#r1-root .hint{padding:11px 13px;font-size:12px;line-height:1.5;color:#455b7e;background:#f5f7ff;border:1px solid #e0e5f6;border-radius:8px;margin-top:15px}
+#r1-root .buttons{display:flex;align-items:center;gap:10px;margin-top:17px;flex-wrap:wrap}
+#r1-root .hidden{display:none!important}
+#r1-root .views{display:flex;gap:6px;flex-wrap:wrap}
+#r1-root .view{font-size:12px;font-weight:700;border:1px solid #dce2ed;border-radius:8px;background:#fff;padding:9px 12px;color:#526785}
+#r1-root .view.active{background:#eeeaff;border-color:#7966ed;color:#4c38bd}
+#r1-root .register{margin-top:14px}
+#r1-root .table{width:100%;border-collapse:collapse;font-size:12px}
+#r1-root .table th{background:#f4f7fc;color:#6e7e97;font-size:10px;letter-spacing:.08em;text-transform:uppercase;text-align:left}
+#r1-root .table td, #r1-root .table th{border-bottom:1px solid #e5ebf4;padding:12px 10px}
+#r1-root .table tr:hover{background:#fafaff}
+#r1-root .picture-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:13px}
+#r1-root .picture-grid.small{grid-template-columns:repeat(auto-fill,minmax(125px,1fr))}
+#r1-root .image-card{border:1px solid var(--border);border-radius:11px;overflow:hidden;font-size:11px;color:#3c5274}
+#r1-root .image-card img{display:block;width:100%;height:160px;object-fit:contain;background:#f1f4f9}
+#r1-root .picture-grid.small img{height:105px}
+#r1-root .image-card div{padding:9px;overflow-wrap:anywhere}
+#r1-root .qc-item{display:block;width:100%;margin:6px 0;padding:13px;text-align:left;background:#f8faff;color:#263d62;border:1px solid var(--border);border-radius:8px}
+#r1-root .qc-photo{width:100%;max-height:350px;object-fit:contain;background:#f3f5fa;margin-top:14px}
+#r1-root .qc-labels{display:grid;gap:6px;margin:11px 0}
+#r1-root .qc-label{font-size:12px;padding:11px;border:1px solid #e1e7f2;border-radius:7px;background:#f8faff}
+#r1-root .admin-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px}
+#r1-root .admin-actions a{color:var(--accent)}
+#r1-root .foot{font-size:11px;color:#7d8ba3;margin:24px 0}
+#r1-root .modal{position:fixed;inset:0;background:#0d1631ef;z-index:20;display:grid;place-items:center;padding:25px}
+#r1-root .modal img{max-width:96vw;max-height:88vh;object-fit:contain}
+#r1-root .modal button{position:absolute;right:22px;top:22px}
+#r1-root input[type=checkbox]{width:auto;margin-right:6px}
+#r1-root #page-display{font-size:12px;color:#74849f}
+@media(max-width:1100px){#r1-root .workspace{grid-template-columns:1fr}
+#r1-root .stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){#r1-root .side{width:0;display:none}
+#r1-root .top{padding:0 15px}
+#r1-root .content{padding:20px 13px}
+#r1-root .heading, #r1-root .card-head{align-items:flex-start;flex-wrap:wrap}
+#r1-root .section, #r1-root .panel{padding:15px}
+#r1-root .stats{gap:8px}
+#r1-root .image-wrap{min-height:220px}
+#r1-root .picture-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#r1-root .overlap-control{font-size:12px;display:flex;align-items:center;gap:9px;color:#576d8f}
+#r1-root .overlap-control input{max-width:84px;padding:8px}
+/* Integrated Hostinger dashboard overrides: no second sidebar, global header or full-width shell. */
+#r1-root{width:100%;max-width:100%;--border:#dce4f1;--accent:#6550df;--soft:#f8faff;background:transparent;font-family:inherit;color:#1a2a4b;}
+#r1-root .content{padding:0;max-width:none;margin:0}
+#r1-root .heading{margin-top:0}
+#r1-root .r1-tabs{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 18px}
+#r1-root .r1-tab{font:inherit;font-size:13px;font-weight:700;color:#27395b;border:1px solid #d8e0f0;border-radius:9px;background:#fff;padding:10px 14px;cursor:pointer}
+#r1-root .r1-tab.active{border-color:#aaa2ee;background:#efecff;color:#513cc9}
+#r1-root .section{background:#fff}
+#r1-root .btn{height:auto;min-height:36px}
+#r1-root .modal{z-index:1500}
+.r1-team{margin:25px 0 20px;border:1px solid #dce4f1;border-radius:12px;background:#fff;padding:14px}
+.r1-team>summary{font-weight:750;cursor:pointer;padding:6px;color:#35496b}
+@media(max-width:760px){#r1-root .content{padding:0}#r1-root .stats{grid-template-columns:repeat(2,minmax(0,1fr));}#r1-root .workspace{grid-template-columns:minmax(0,1fr)}}
+/* V44 – role-scoped metric drill-downs, history, assignment views and robust tabs. */
+#r1-root .metric-button{width:100%;min-height:54px;text-align:left;border:0;background:transparent;color:inherit;padding:0;border-radius:7px;display:flex;flex-direction:column;align-items:flex-start}
+#r1-root .stat{position:relative}
+#r1-root .stat:has(.metric-button:not(:disabled)){cursor:pointer;transition:border-color .16s,box-shadow .16s}
+#r1-root .stat:has(.metric-button:not(:disabled)):hover{border-color:#9185ed;box-shadow:0 4px 15px #5140b31b}
+#r1-root .metric-button:focus-visible{outline:2px solid #6550df;outline-offset:5px}
+#r1-root .stat-hint{font-size:11px;color:#5e50bb;margin-top:9px}
+#r1-root .metric-button.no-link{cursor:default}
+#r1-root .metric-button.no-link .stat-hint{visibility:hidden}
+#r1-root .r1-filters{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:12px;background:#f8faff;border:1px solid var(--border);border-radius:10px;padding:15px;margin:15px 0}
+#r1-root .r1-filters label,#r1-root #slots-section .views label{font-size:12px;font-weight:700;color:#374866;display:flex;gap:5px;flex-direction:column}
+#r1-root .r1-filter-actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+#r1-root .r1-result-count{font-size:12px;color:#526681;margin:13px 0;min-height:15px}
+#r1-root .r1-table-scroll{width:100%;max-width:100%;overflow-x:auto;border:1px solid #e5ebf4;border-radius:9px}
+#r1-root .r1-records{min-width:760px;margin:0}
+#r1-root .r1-records thead th{position:sticky;top:0;white-space:nowrap}
+#r1-root .r1-records td{vertical-align:middle;overflow-wrap:anywhere}
+#r1-root .r1-records td:first-child{font-weight:650;color:#25416b}
+#r1-root .r1-empty{font-size:13px;color:#587092;border:1px dashed #dbe4f4;border-radius:10px;padding:22px;background:#f8faff}
+#r1-root .r1-pager{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin:15px 0 5px}
+#r1-root .r1-pager span{font-size:12px;color:#667893}
+#r1-root .image-card strong{display:block;overflow-wrap:anywhere;margin-bottom:5px;color:#294065}
+#r1-root .image-card p{font-size:11px;overflow-wrap:anywhere}
+#r1-root .image-card small{display:block;margin-top:6px;line-height:1.4;color:#7a8cab}
+#r1-root .r1-history-card{background:#fff}
+#r1-root #history-section .admin-actions{padding-top:12px;border-top:1px solid var(--border)}
+@media(max-width:1100px){#r1-root .r1-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){#r1-root .r1-filters{grid-template-columns:1fr}#r1-root .r1-pager{justify-content:flex-start;flex-wrap:wrap}#r1-root .r1-records{min-width:670px}#r1-root .stat{padding:12px}#r1-root .stat-hint{font-size:10px}#r1-root .r1-tab{font-size:12px;padding:9px 10px}}
+
+/* V44.2 improves keyboard navigation and focus during tab changes. */
+#r1-root .r1-tab:focus-visible,#r1-root .metric-button:focus-visible{outline:3px solid #6859d6;outline-offset:3px}
+
+/* V46.2: exactly three live picture workload KPI cards; responsive at all widths. */
+#r1-root .stats.picture-workload-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#r1-root .picture-workload-cards .stat{min-width:0;padding:18px 17px}
+#r1-root .picture-workload-cards .stat strong{font-size:clamp(22px,2.1vw,28px);font-weight:800;line-height:1.2}
+#r1-root .picture-workload-cards .stat small{font-size:12px;font-weight:650}
+#r1-root .picture-workload-cards .stat-hint{margin-top:9px}
+@media(max-width:600px){#r1-root .stats.picture-workload-cards{grid-template-columns:1fr;gap:9px}}
+
+/* V46.4: accessible, dependent topic field in picture review/QC. */
+#r1-root .topic-guidance{display:block;font-size:11px;line-height:1.5;margin-top:6px;color:#65748a}
+#r1-root #topic:disabled,#r1-root #qc-topic:disabled{opacity:.65;cursor:not-allowed}
+#r1-root #topic-area:not(.hidden),#r1-root #qc-topic-area:not(.hidden){display:block}

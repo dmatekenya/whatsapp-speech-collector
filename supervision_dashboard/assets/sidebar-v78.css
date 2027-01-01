@@ -1,0 +1,83 @@
+/* Masakhane V78 — the narrow left rail contains ONLY main-menu icons.
+   This stylesheet is an EXTERNAL asset (compatible with CSP that blocks
+   inline <style>). The JS sets sqm-v78-rail based on actual desktop layout. */
+#sidebar.sqm-v78-rail {
+    overflow-x: clip !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+#sidebar.sqm-v78-rail .sidebar-scroller {
+    overflow-x: hidden !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+#sidebar.sqm-v78-rail .menu-caption,
+#sidebar.sqm-v78-rail .nav-submenu,
+#sidebar.sqm-v78-rail .nav-chevron,
+#sidebar.sqm-v78-rail .nav-group > summary > :not(svg.ico),
+#sidebar.sqm-v78-rail .nav-group > summary > .pa-nav-main,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > .menu-link > :not(svg.ico),
+#sidebar.sqm-v78-rail .sidebar-scroller nav > a.menu-link > span,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > a.menu-link > .unread-pill,
+#sidebar.sqm-v78-rail .brand > :not(.brand-square),
+#sidebar.sqm-v78-rail .sidebar-account > span {
+    display: none !important;
+    visibility: hidden !important;
+}
+#sidebar.sqm-v78-rail .sidebar-scroller nav,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > .nav-group {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-inline: 0 !important;
+    box-sizing: border-box !important;
+}
+#sidebar.sqm-v78-rail .sidebar-scroller nav > .nav-group > summary,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > a.menu-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+    width: 44px !important;
+    height: 44px !important;
+    max-width: calc(100% - 8px) !important;
+    min-width: 0 !important;
+    min-height: 44px !important;
+    margin: 5px auto !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-indent: 0 !important;
+}
+#sidebar.sqm-v78-rail .sidebar-scroller nav > .nav-group > summary > svg.ico,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > a.menu-link > svg.ico {
+    display: block !important;
+    flex: 0 0 21px !important;
+    width: 21px !important;
+    height: 21px !important;
+    max-width: 21px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    visibility: visible !important;
+    transform: none !important;
+}
+#sidebar.sqm-v78-rail .brand,
+#sidebar.sqm-v78-rail .sidebar-account {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    overflow: hidden !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+}
+#sidebar.sqm-v78-rail .brand-square { flex-shrink: 0 !important; }
+#sidebar.sqm-v78-rail .nav-group > summary:focus-visible,
+#sidebar.sqm-v78-rail .sidebar-scroller nav > a.menu-link:focus-visible {
+    outline: 2px solid #a990ff !important;
+    outline-offset: -3px !important;
+}

@@ -7,7 +7,7 @@ require __DIR__.'/pages.php';
 require __DIR__.'/integration.php';
 require __DIR__.'/reviews.php';
 function check(bool $condition,string $message): void {if(!$condition){fwrite(STDERR,"FAIL: $message\n");exit(1);}echo "PASS: $message\n";}
-check(APP_VERSION==='0.0.0.1','Version remains fixed');
+check(APP_VERSION==='0.0.0.7','Expected dashboard release version');
 check(APP_TARGET_HOURS===500,'500-hour project goal');
 [$from,$to]=ml_day_bounds('2026-11-04');
 check($from==='2026-11-03 22:00:00' && $to==='2026-11-04 22:00:00','Malawi UTC+02 calendar boundaries');

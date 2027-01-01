@@ -3,34 +3,76 @@ declare(strict_types=1);
 function supervisors_page(array $u): string {
  require_admin();
  $users=query('SELECT id,display_name,email,role,active,last_login_at FROM supervisors ORDER BY role,id')->fetchAll();
- $counts=query('SELECT supervisor_id,COUNT(*) AS n FROM supervisor_assignments GROUP BY supervisor_id')->fetchAll();$byId=[];foreach($counts as $c)$byId[(int)$c['supervisor_id']]=(int)$c['n'];
+ $counts=query('SELECT supervisor_id,COUNT(*) AS n FROM supervisor_assignments GROUP BY supervisor_id')->fetchAll();
+ $byId=[];foreach($counts as $c)$byId[(int)$c['supervisor_id']]=(int)$c['n'];
  $unassigned=count_value('SELECT COUNT(*) FROM contributors c WHERE NOT EXISTS(SELECT 1 FROM supervisor_assignments a WHERE a.participant_id=c.participant_id)');
- $html=page_top('Supervisor management','Create reviewer accounts and allocate contributors. Every supervisor sees only explicitly assigned contributors.','ADMINISTRATION · TEAM ACCESS');
- $html.='<div class="metrics three">'.box_metric('Supervisors',(string)count(array_filter($users,fn($x)=>$x['role']==='supervisor')),'Registered reviewer accounts').box_metric('Unassigned contributors',(string)$unassigned,'Contributors needing allocation').box_metric('Administrator access','All contributors','Complete oversight').'</div>';
+ $shared=count_value('SELECT COUNT(*) FROM (SELECT participant_id FROM supervisor_assignments GROUP BY participant_id HAVING COUNT(*)>1) x');
+ $html=page_top('Supervisor management','Create reviewer accounts and allocate contributors. The same contributor may be assigned to more than one supervisor without removing existing access.','ADMINISTRATION · TEAM ACCESS');
+ $html.='<div class="metrics four">'.box_metric('Supervisors',(string)count(array_filter($users,fn($x)=>$x['role']==='supervisor')),'Registered reviewer accounts').box_metric('Unassigned contributors',(string)$unassigned,'No supervisor currently assigned').box_metric('Shared contributors',(string)$shared,'Assigned to multiple supervisors').box_metric('Administrator access','All contributors','Complete oversight').'</div>';
  $html.=panel_start('Create supervisor','Each supervisor has their own sign-in and no recording access until assigned.');
  $html.='<form method="post" action="'.h(linkto('create_supervisor')).'" class="formgrid triple">'.csrf_input().'<label>Full display name<input name="name" required maxlength="120" autocomplete="off"></label><label>Email address<input name="email" type="email" required autocomplete="off"></label><label>Temporary password (14+ characters)<input name="password" type="password" minlength="14" autocomplete="new-password" required></label><button class="btn primary" type="submit">Create supervisor</button></form></section>';
- $html.=panel_start('Accounts and permissions','Select Manage assignments to assign or reassign contributor IDs in bulk.');
+ $html.=panel_start('Accounts and permissions','Select Manage assignments to add contributor access. Existing supervisor allocations are preserved.');
  $html.='<div class="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Assigned contributors</th><th>Status</th><th>Last sign-in</th><th>Action</th></tr></thead><tbody>';
  foreach($users as $x){$id=(int)$x['id'];$html.='<tr><td><strong>'.h($x['display_name']).'</strong></td><td>'.h($x['email']).'</td><td>'.h(ucfirst($x['role'])).'</td><td>'.($x['role']==='admin'?'Full access':(string)($byId[$id]??0)).'</td><td><span class="pill '.($x['active']?'accepted':'rejected').'">'.($x['active']?'Active':'Inactive').'</span></td><td>'.h(date_ml($x['last_login_at'])).'</td><td>'.($x['role']==='admin'?'Full oversight':'<a class="btn small outline" href="'.h(linkto('assignments',['user'=>$id])).'">Manage assignments</a>').'</td></tr>';}
  return $html.'</tbody></table></div></section>';
 }
+/**
+ * Assignments use the existing many-to-many table. Resolve ownership independently
+ * of the recordings join, so supervisor names and counts cannot be multiplied or lost.
+ */
 function assignments_page(array $u): string {
- require_admin();$id=(int)($_GET['user']??0);$person=query("SELECT id,display_name,email,active FROM supervisors WHERE id=? AND role='supervisor'",[$id])->fetch();
+ require_admin();
+ $id=(int)($_GET['user']??0);
+ $person=query("SELECT id,display_name,email,active FROM supervisors WHERE id=? AND role='supervisor'",[$id])->fetch();
  if(!$person)return page_top('Supervisor not found','Select a supervisor on the team management page.').'<a class="btn outline" href="'.h(linkto('supervisors')).'">Back to supervisors</a>';
  $assigned=query('SELECT participant_id FROM supervisor_assignments WHERE supervisor_id=? ORDER BY participant_id',[$id])->fetchAll(PDO::FETCH_COLUMN);
- $all=query('SELECT c.participant_id,c.contributor_type,c.status,COUNT(r.id) AS voice_count, GROUP_CONCAT(DISTINCT CONCAT(s.display_name, " (#",s.id,")") SEPARATOR ", ") AS assigned_to FROM contributors c LEFT JOIN recordings r ON r.participant_id=c.participant_id LEFT JOIN supervisor_assignments sa ON sa.participant_id=c.participant_id LEFT JOIN supervisors s ON s.id=sa.supervisor_id GROUP BY c.participant_id,c.contributor_type,c.status ORDER BY c.participant_id')->fetchAll();
- $html=page_top('Assign contributors · '.$person['display_name'],'Select contributor IDs from the synchronized production catalog. Reassignment transfers visibility to this supervisor.','ADMINISTRATION · ACCESS CONTROL');
- $html.='<div class="assignment-summary"><a class="btn outline" href="'.h(linkto('supervisors')).'">← All supervisors</a><span class="pill '.($person['active']?'accepted':'rejected').'">'.($person['active']?'Active account':'Account disabled').'</span><strong>'.count($assigned).' assigned</strong><span class="muted">'.h($person['email']).'</span></div>';
- $html.=panel_start('Assign multiple contributors','Tick the contributors this supervisor should manage, then select Assign selected. Existing allocations for those IDs are transferred safely.');
+ $assignedSet=array_fill_keys($assigned,true);
+ $all=query('SELECT participant_id,contributor_type,status FROM contributors ORDER BY participant_id')->fetchAll();
+ $recordingCounts=[];
+ foreach(query('SELECT participant_id,COUNT(*) AS total FROM recordings GROUP BY participant_id')->fetchAll() as $c){$recordingCounts[$c['participant_id']]=(int)$c['total'];}
+ $owners=[];
+ foreach(query("SELECT a.participant_id,a.supervisor_id,s.display_name,s.active FROM supervisor_assignments a JOIN supervisors s ON s.id=a.supervisor_id WHERE s.role='supervisor' ORDER BY s.display_name,s.id")->fetchAll() as $owner){
+  $owners[$owner['participant_id']][]=$owner;
+ }
+ $sharedHere=0;
+ foreach($assigned as $pid){if(count($owners[$pid]??[])>1)$sharedHere++;}
+ $html=page_top('Assign contributors · '.$person['display_name'],'Add shared or exclusive access from the synchronized production catalog. Existing supervisor assignments are never transferred automatically.','ADMINISTRATION · ACCESS CONTROL');
+ $html.='<div class="assignment-summary"><a class="btn outline" href="'.h(linkto('supervisors')).'">← All supervisors</a><span class="pill '.($person['active']?'accepted':'rejected').'">'.($person['active']?'Active account':'Account disabled').'</span><strong>'.count($assigned).' assigned</strong><span class="muted">'.(int)$sharedHere.' shared with other supervisors</span><span class="muted">'.h($person['email']).'</span></div>';
+ $html.=panel_start('Assign multiple contributors','Each card shows who already has access. Selecting a contributor assigned elsewhere GRANTS ADDITIONAL ACCESS; it does not revoke the existing supervisor.');
  $html.='<form method="post" action="'.h(linkto('assignment_batch')).'" id="bulk-assignment-form">'.csrf_input().'<input type="hidden" name="user" value="'.$id.'">';
- $html.='<div class="assignment-toolbar"><label>Filter contributors<input type="search" data-assignment-search placeholder="Search contributor ID"></label><label class="assign-select-all"><input type="checkbox" data-assignment-select-all> Select visible</label><span class="muted" data-assignment-count>0 selected</span><button class="btn primary" type="submit" '.(!$person['active']?'disabled':'').'>Assign selected</button></div>';
+ $html.='<div class="assignment-toolbar"><label>Search contributors or supervisors<input type="search" data-assignment-search placeholder="Contributor ID or supervisor name"></label><label>Assignment status<select data-assignment-filter><option value="all">All contributors</option><option value="unassigned">Unassigned</option><option value="other">Assigned to other supervisors</option><option value="mine">Assigned to this supervisor</option><option value="shared">Shared with this supervisor</option></select></label><label class="assign-select-all"><input type="checkbox" data-assignment-select-all> Select visible</label><span class="muted" data-assignment-count aria-live="polite">0 selected</span><button class="btn primary" type="submit" '.(!$person['active']?'disabled':'').'>Grant selected access</button></div>';
+ $html.='<p class="tiny muted">Existing assignments are displayed for reference. They cannot be selected again; use Remove access below to revoke this supervisor only.</p>';
  $html.='<div class="assignment-grid">';
- foreach($all as $row){$pid=$row['participant_id'];$sel=in_array($pid,$assigned,true);$html.='<label class="assignment-card" data-assignment-card data-pid="'.h(strtolower($pid)).'"><input type="checkbox" name="contributors[]" value="'.h($pid).'" data-assignment-checkbox><span><strong>'.h($pid).'</strong><small>'.h(ucfirst($row['contributor_type'])).' · '.(int)$row['voice_count'].' voices</small><small>'.($sel?'Currently assigned to this supervisor':($row['assigned_to']?'Assigned to '.h($row['assigned_to']):'Unassigned')).'</small></span></label>';}
+ foreach($all as $row){
+  $pid=(string)$row['participant_id'];$mine=isset($assignedSet[$pid]);
+  $existing=$owners[$pid]??[];$others=[];
+  foreach($existing as $owner){
+   if((int)$owner['supervisor_id']!==$id){
+    $others[]=(string)$owner['display_name'].' (#'.(int)$owner['supervisor_id'].')'.((int)$owner['active']===1?'':' · inactive');
+   }
+  }
+  if($mine&&$others){$state='shared';$stateLabel='Shared · assigned here and elsewhere';}
+  elseif($mine){$state='mine';$stateLabel='Already assigned to this supervisor';}
+  elseif($others){$state='other';$stateLabel='Already assigned elsewhere · shared access available';}
+  else{$state='unassigned';$stateLabel='Unassigned';}
+  $names=$others?implode(', ',$others):'';
+  $lookup=strtolower($pid.' '.$names);
+  $html.='<label class="assignment-card assignment-state-'.$state.'" data-assignment-card data-search="'.h($lookup).'" data-state="'.$state.'">';
+  $html.='<input type="checkbox" name="contributors[]" value="'.h($pid).'" data-assignment-checkbox data-already-assigned="'.($others?'1':'0').'" '.($mine?'disabled aria-label="Already assigned to this supervisor"':'').'><span><strong>'.h($pid).'</strong>';
+  $html.='<small>'.h(ucfirst((string)$row['contributor_type'])).' · '.(int)($recordingCounts[$pid]??0).' voices</small>';
+  $html.='<small class="assignment-state-label is-'.$state.'">'.h($stateLabel).'</small>';
+  if($others)$html.='<small class="assignment-owners">'.h('Other supervisor'.(count($others)>1?'s':'').': '.$names).'</small>';
+  if($mine)$html.='<small class="assignment-owners">Current supervisor: '.h($person['display_name']).'</small>';
+  $html.='</span></label>';
+ }
  if(!$all)$html.='<p class="no-data">No synchronized contributors are available yet.</p>';
  $html.='</div></form></section>';
- $html.=panel_start('Currently assigned · '.count($assigned),'Use Remove to revoke an individual contributor immediately.');
+ $html.=panel_start('Currently assigned · '.count($assigned),'Remove access affects this supervisor only. Other supervisors retain their assignments.');
  if(!$assigned)$html.='<div class="no-data">No contributors assigned. This supervisor cannot access production audio or review records.</div>';
- foreach($assigned as $pid)$html.='<form class="assignment-row" method="post" action="'.h(linkto('assignment_remove')).'">'.csrf_input().'<input type="hidden" name="user" value="'.$id.'"><input type="hidden" name="participant_id" value="'.h($pid).'"><strong>'.h($pid).'</strong><a href="'.h(linkto('voices',['search'=>$pid])).'">View voices</a><button class="btn small outline" type="submit">Remove access</button></form>';
+ foreach($assigned as $pid){
+  $otherCount=max(0,count($owners[$pid]??[])-1);
+  $html.='<form class="assignment-row" method="post" action="'.h(linkto('assignment_remove')).'">'.csrf_input().'<input type="hidden" name="user" value="'.$id.'"><input type="hidden" name="participant_id" value="'.h($pid).'"><strong>'.h($pid).'</strong>'.($otherCount?'<small class="muted">Shared with '.$otherCount.' other supervisor'.($otherCount===1?'':'s').'</small>':'').'<a href="'.h(linkto('voices',['search'=>$pid])).'">View voices</a><button class="btn small outline" type="submit">Remove access</button></form>';
+ }
  $html.='</section><section class="panel"><h2>Supervisor account</h2><form method="post" action="'.h(linkto('toggle_supervisor')).'">'.csrf_input().'<input type="hidden" name="user" value="'.$id.'"><button class="btn outline" type="submit">'.($person['active']?'Deactivate supervisor':'Reactivate supervisor').'</button></form></section>';
  return $html;
 }
@@ -58,7 +100,7 @@ function audit_db_columns(string $table): array {
 }
 function audit_schema_ready(): bool {
  $required=[
-  'review_drafts'=>['id','recording_id','reviewer_id','decision','created_at','reason_code'],
+  'review_drafts'=>['id','recording_id','reviewer_id','decision','created_at'],
   'recordings'=>['id','participant_id'],
   'supervisors'=>['id','display_name']
  ];
@@ -156,7 +198,7 @@ function audit_review_breakdown_table(string $title,array $rows): string {
 function audit_record_select(): string {
  return 'SELECT d.id,d.created_at,d.recording_id,d.reviewer_id,d.decision,'.
   audit_production_expr().' AS production_state,'.
-  audit_notes_expr().' AS notes,d.reason_code AS reason_code,'.
+  audit_notes_expr().' AS notes,'.audit_col('review_drafts','reason_code','d.reason_code').' AS reason_code,'.
   audit_confirmed_at_expr().' AS confirmed_at,'.
   "COALESCE(s.display_name,CONCAT('Supervisor #',d.reviewer_id)) AS display_name,".
   'r.participant_id,'.audit_prompt_expr().' AS prompt_type';
@@ -182,11 +224,61 @@ function audit_export_reviews(): never {
  }
  fclose($stream);exit;
 }
+/** Safe, read-only activity fallback when the optional local draft schema is old.
+ * Logged review activity is NOT an official Tier 3 decision.
+ */
+function audit_pilot_activity(string $html): string {
+ $html.=panel_start('Pilot activity · local log only',
+  'Local audit entries can still be inspected. They are not confirmed production QC decisions.');
+ foreach(['audit_log'=>['id','action','actor_id','subject_type','subject_id','created_at'],
+          'recordings'=>['id','participant_id'],
+          'supervisors'=>['id','display_name']] as $table=>$needed){
+  $available=audit_db_columns($table);
+  foreach($needed as $column)if(!isset($available[$column])){
+   return $html.'<p class="notice warning">This Hostinger database does not currently have the local reporting fields needed for pilot activity. Account/access and synchronization history may still be available from the tabs above. This is not a DigitalOcean QC error.</p></section>';
+  }
+ }
+ $pid=audit_get('contributor');if(!preg_match('/^[A-Za-z0-9_-]{0,80}$/D',$pid))$pid='';
+ $supervisor=audit_get('supervisor');if($supervisor!==''&&!ctype_digit($supervisor))$supervisor='';
+ $prompt=audit_get('prompt');if(!in_array($prompt,['','sentence','image','free_speech','conversation_starter','unclassified'],true))$prompt='';
+ $where=" WHERE l.action IN ('review_created','review_conflict','review_unconfirmed','human_review_confirmed')";
+ $params=[];
+ if($pid!==''){$where.=' AND r.participant_id=?';$params[]=$pid;}
+ if($supervisor!==''){$where.=' AND l.actor_id=?';$params[]=(int)$supervisor;}
+ if($prompt!==''){
+  if(isset(audit_db_columns('recordings')['prompt_type'])){
+   if($prompt==='unclassified')$where.=" AND (r.prompt_type IS NULL OR r.prompt_type='' OR r.prompt_type NOT IN ('sentence','image','free_speech','conversation_starter'))";
+   else{$where.=' AND r.prompt_type=?';$params[]=$prompt;}
+  }else{$where.=' AND 1=0';}
+ }
+ $q=['page'=>'audit','tab'=>'reviews'];
+ $html.='<form class="audit-filter-grid" method="get"><input type="hidden" name="page" value="audit"><input type="hidden" name="tab" value="reviews">';
+ $html.='<label>Contributor ID<input name="contributor" maxlength="80" value="'.h($pid).'" placeholder="P0020"></label>';
+ $html.='<label>Supervisor ID<input name="supervisor" maxlength="10" value="'.h($supervisor).'" placeholder="Supervisor ID"></label>';
+ $html.='<label>Prompt type<select name="prompt">'.select_options([''=>'All types','sentence'=>'Reading sentences','image'=>'Pictures','free_speech'=>'Free speech','conversation_starter'=>'Conversation starter','unclassified'=>'Unclassified'],$prompt).'</select></label>';
+ $html.='<div class="form-buttons"><button class="btn primary" type="submit">Filter activity</button><a class="btn outline" href="'.h(linkto('audit',$q)).'">Clear</a></div></form>';
+ $html.='<div class="table-scroll"><table><thead><tr><th>When (Malawi)</th><th>Supervisor</th><th>Contributor</th><th>Prompt type</th><th>Recording</th><th>Local event</th></tr></thead><tbody>';
+ try{
+  $promptSelect=isset(audit_db_columns('recordings')['prompt_type'])?'r.prompt_type':'NULL';
+  $sql="SELECT l.created_at,l.action,l.subject_id,s.display_name,r.participant_id,$promptSelect AS prompt_type " .
+    "FROM audit_log l LEFT JOIN supervisors s ON s.id=l.actor_id " .
+    "LEFT JOIN recordings r ON l.subject_type='recording' AND l.subject_id=CAST(r.id AS CHAR)".
+    $where.' ORDER BY l.id DESC LIMIT 250';
+  $rows=query($sql,$params)->fetchAll();
+  foreach($rows as $r){
+   $html.='<tr><td>'.h(date_ml($r['created_at'])).'</td><td>'.h($r['display_name']??'Unknown').'</td>'.
+      '<td>'.h($r['participant_id']??'Unknown').'</td><td>'.h(audit_prompt_name($r['prompt_type']??null)).'</td>'.
+      '<td>'.h($r['subject_id']??'').'</td><td>'.h(str_replace('_',' ',(string)$r['action'])).'</td></tr>';
+  }
+  if(!$rows)$html.='<tr><td colspan="6" class="no-data">No matching local review activity. No official Tier 3 decision is implied.</td></tr>';
+ }catch(Throwable $e){error_log('Pilot activity log: '.$e->getMessage());$html.='<tr><td colspan="6" class="no-data">Local activity query could not be completed. Run the read-only readiness diagnostic.</td></tr>';}
+ return $html.'</tbody></table></div></section>';
+}
 function audit_page(array $u): string {
  require_admin();
  $tab=audit_get('tab','reviews');
  if(!in_array($tab,['reviews','accounts','sync'],true))$tab='reviews';
- $html=page_top('Action log','Filter supervisor decisions by contributor, reviewer, prompt type and date. Only confirmed production decisions count as accepted or rejected.');
+ $html=page_top('Action log','Inspect local supervisor notes, activity and synchronization history. Only DigitalOcean-confirmed Tier 3 decisions count as official QC.');
  $html.='<div class="tab-row"><a class="btn '.($tab==='reviews'?'primary':'outline').'" href="'.h(linkto('audit',['tab'=>'reviews'])).'">Supervisor review decisions</a><a class="btn '.($tab==='accounts'?'primary':'outline').'" href="'.h(linkto('audit',['tab'=>'accounts'])).'">Account & access</a><a class="btn '.($tab==='sync'?'primary':'outline').'" href="'.h(linkto('audit',['tab'=>'sync'])).'">Sync history</a></div>';
  if($tab==='sync'){
   $html.=panel_start('Production synchronization history','Recent production metadata synchronization operations.');
@@ -209,8 +301,8 @@ function audit_page(array $u): string {
   return $html.'</tbody></table></div></section>';
  }
  if(!audit_schema_ready()){
-  $html.=panel_start('Review history not available','The existing review tables or required columns are not available to this application. No changes have been made to any recording or QC decision.');
-  return $html.'<p class="notice warning">Use the supplied terminal diagnostic to check which database fields require attention. Review editing is not performed by this page.</p></section>';
+  $html.='<div class="notice warning">Official Tier 3 human review is intentionally disabled pending the production owner’s migration and approval. The legacy Hostinger review-drafts schema is not complete; the activity below is local audit information, not confirmed QC. No production record was modified.</div>';
+  return audit_pilot_activity($html);
  }
  [$where,$params,$filters]=audit_review_filters();
  try{$reviewers=query('SELECT id,display_name FROM supervisors ORDER BY display_name,id')->fetchAll();}
@@ -265,7 +357,7 @@ function profile_page(array $u): string {
  $html.='<section class="panel profile-photo-panel"><h2>Profile picture</h2><p>JPG, PNG or WebP · maximum 2 MB. Crop to a portrait before saving.</p>';
  $html.='<form method="post" action="'.h(linkto('profile_photo')).'" enctype="multipart/form-data" id="profile-photo-form" class="stack">'.csrf_input();
  $html.='<label class="file-label">Choose a photo to crop<input type="file" id="profile-photo-input" name="profile_photo" accept="image/jpeg,image/png,image/webp" required></label>';
- $html.='<div class="crop-box" id="photo-crop-box" hidden><div class="crop-stage"><canvas id="profile-crop-canvas" width="350" height="450" aria-label="Interactive photo crop preview"></canvas></div><label class="crop-zoom">Zoom <input type="range" id="photo-zoom" min="100" max="300" step="5" value="100"></label><p class="hint">Drag the image to position your face, then adjust the zoom.</p></div>';
+ $html.='<p class="hint photo-picker-tip">Choose an image to open the photo editor. Drag to position your face and shoulders, then adjust the zoom.</p>';
  $html.='<div id="photo-feedback" class="hint" role="status" aria-live="polite"></div>';
  $html.='<button class="btn primary wide" type="submit">Crop & save photo</button></form>';
  $html.='<form method="post" action="'.h(linkto('remove_profile_photo')).'" class="photo-remove-form">'.csrf_input().'<button class="btn outline wide" type="submit"'.(!$hasPhoto?' disabled':'').'>Remove photo</button></form>';
@@ -281,16 +373,56 @@ function profile_page(array $u): string {
  $html.='<label>Confirm new password<div class="password-input"><input id="password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><button type="button" class="password-toggle" data-password-toggle="password-confirm" aria-label="Show confirmation password">Show</button></div></label>';
  $html.='<button class="btn primary wide" type="submit">Update password</button></form></section>';
  $html.='<section class="panel profile-signout"><form method="post" action="'.h(linkto('logout')).'">'.csrf_input().'<button type="submit" class="btn outline">Sign out of this account</button></form></section></div></div>';
+ $html.=<<<'HTML'
+<div class="photo-modal" id="photo-crop-modal" hidden>
+  <div class="photo-modal-backdrop" data-photo-close aria-hidden="true"></div>
+  <section class="photo-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-modal-heading" aria-describedby="photo-modal-instructions" tabindex="-1">
+    <header class="photo-modal-head">
+      <div><span class="photo-modal-eyebrow">PROFILE PHOTO EDITOR</span><h2 id="photo-modal-heading">Crop your headshot</h2><p id="photo-modal-instructions">Keep your face and shoulders in view. Drag the image to align your head, then adjust the zoom.</p></div>
+      <button type="button" class="photo-close" data-photo-close aria-label="Close photo editor">&times;</button>
+    </header>
+    <div class="photo-modal-body">
+      <div class="photo-editor-stage">
+        <div class="photo-canvas-wrap">
+          <canvas id="profile-crop-canvas" width="350" height="450" tabindex="0" aria-label="Photo preview. Drag or use arrow keys to reposition the photo"></canvas>
+          <div class="photo-crop-guide" aria-hidden="true"><span class="photo-face-guide"></span><span class="photo-eye-guide"></span></div>
+        </div>
+        <p class="photo-stage-caption">7:9 portrait &middot; 350 &times; 450 px</p>
+      </div>
+      <div class="photo-editor-controls">
+        <label class="photo-zoom-label" for="photo-zoom"><span>Zoom</span><output for="photo-zoom" id="photo-zoom-value">100%</output></label>
+        <input id="photo-zoom" type="range" min="100" max="300" value="100" step="5" aria-label="Photo zoom">
+        <div class="photo-avatar-preview-card">
+          <canvas id="photo-avatar-preview" width="70" height="90" aria-label="Preview of your new profile picture"></canvas>
+          <div><strong>Avatar preview</strong><p>How your picture appears in the sidebar and account menu.</p></div>
+        </div>
+        <p class="photo-editor-help">Face centred &middot; head and shoulders visible &middot; plain background recommended</p>
+      </div>
+    </div>
+    <div id="photo-modal-feedback" class="photo-modal-feedback" role="status" aria-live="polite"></div>
+    <footer class="photo-modal-actions">
+      <button class="btn outline" type="button" data-photo-close>Cancel</button>
+      <button class="btn primary" type="button" id="photo-save-crop">Save cropped photo</button>
+    </footer>
+  </section>
+</div>
+HTML;
  return $html;
 }
 function feedback_page(array $u): string {
  require_admin();
  $write=official_write_status();
- $html=page_top('Feedback delivery','Manage the production messaging connection and track feedback readiness.');
- $html.='<div class="metrics three">'.box_metric('Human-review connection',$write==='ready'?'Ready':'Setup required','Independent final supervisor decisions').box_metric('WhatsApp messaging','Setup required','Only with recorded participant consent').box_metric('Delivery receipts','Pending','Provider webhook connection').'</div>';
- $html.=panel_start('Messaging connection','Messages can be sent only after the authorized provider has been connected.');
- $html.='<div class="checklist"><div>Human-review storage <b>'.h($write==='ready'?'Connected':'Needs configuration').'</b></div><div>Messaging provider & approved templates <b>Not connected</b></div><div>Verified participant consent <b>Requires source validation</b></div><div>Delivery reporting <b>Pending provider webhooks</b></div></div>';
- $html.='<details class="help-disclosure"><summary><span class="help-circle">?</span> What is required to enable WhatsApp feedback?</summary><p>An authorized DigitalOcean messaging service must check each contributor’s opt-in, select a Meta-approved template when needed, use the existing provider credential privately, and track sent, delivered and failed statuses. The public dashboard must not store phone numbers or WhatsApp credentials. Until this service is configured, no messages are sent.</p></details></section>';
+ $counts=reconciliation_counts();
+ $unconfirmed=$counts['pending']+$counts['failed']+$counts['conflict'];
+ $html=page_top('Review confirmation & feedback','Production Tier 3 decision confirmation, reconciliation and pilot messaging policy.','ADMINISTRATION · PRODUCTION STATUS');
+ $html.='<div class="metrics three">'.box_metric('Human-review write-back',$write==='ready'?'Active':($write==='unavailable'?'Connection needs attention':'Disabled'),'DigitalOcean independent human-review endpoint').box_metric('Confirmed decisions',(string)$counts['confirmed'],'Local decisions verified by DigitalOcean','reconciliation',['state'=>'confirmed']).box_metric('Requires reconciliation',(string)$unconfirmed,'Pending, failed or conflicting local submissions','reconciliation',['state'=>'attention']).'</div>';
+ $html.=panel_start('Reconciliation status','Unconfirmed local submissions do not count toward official Tier 3 decisions.');
+ $html.='<div class="checklist"><div>Awaiting confirmation <b>'.(int)$counts['pending'].'</b></div><div>Unconfirmed / failed <b>'.(int)$counts['failed'].'</b></div><div>State conflicts <b>'.(int)$counts['conflict'].'</b></div><div>Online notes only (not QC) <b>'.(int)$counts['draft'].'</b></div><div>Last successful metadata synchronization <b>'.h(sync_timestamp()?date_ml(sync_timestamp()):'Never').'</b></div></div>';
+ $html.='<p class="hint">A failed response does not prove the original review was rejected. Use Reconciliation Status to check the recorded operation; eligible retries reuse its original UUID. Never submit a second new decision solely to resolve a pending record.</p>';
+ $html.='<p><a class="btn primary" href="'.h(linkto('reconciliation')).'">Open reconciliation status</a> <a class="btn outline" href="'.h(linkto('review_submissions')).'">Review submission history</a></p></section>';
+ $html.=panel_start('Participant messaging','WhatsApp feedback and delivery receipts are not enabled in the current pilot.');
+ $html.='<div class="checklist"><div>Independent supervisor review API <b>'.h($write==='ready'?'Connected':($write==='unavailable'?'Needs attention':'Disabled')).'</b></div><div>WhatsApp outbound messaging <b>Disabled for pilot</b></div><div>Delivery receipts <b>Not applicable while messaging is disabled</b></div></div>';
+ $html.='<details class="help-disclosure"><summary><span class="help-circle">?</span> When can participant feedback be enabled?</summary><p>Only after approval of a messaging workflow with verified consent, authorized provider credentials, templates where required and delivery webhook monitoring. No WhatsApp messages are sent by this dashboard.</p></details></section>';
  return $html;
 }
 function integration_page(array $u): string {
@@ -300,10 +432,10 @@ function integration_page(array $u): string {
  if($connected){$sample=query("SELECT id FROM recordings WHERE file_status='stored' ORDER BY id DESC LIMIT 1")->fetchColumn();
   if($sample){try{[$raw]=production_fetch('/v1/supervision/audio/'.(int)$sample.'/status');$status=json_decode($raw,true);$audio=!empty($status['available'])?'Verified':'Not available';}catch(Throwable){$audio='Needs attention';}}
  }
- $html=page_top('Production connection','Monitor synchronized recordings, private playback and confirmed production actions.','ADMINISTRATION · SYSTEM STATUS');
- $html.='<div class="metrics three">'.box_metric('HTTPS production connection',$connected?'Connected':'Not configured','Secure DigitalOcean gateway').box_metric('Last successful synchronization',$last?date_ml($last):'Never','Hostinger metadata refresh').box_metric('Usable final-QC hours',setting('qc_final_available','0')==='1'?'Verified':'Awaiting owner final-QC migration','Gold/silver quality labels').'</div>';
+ $html=page_top('Production connection','Monitor synchronization, private playback and owner-controlled review readiness.','ADMINISTRATION · SYSTEM STATUS');
+ $html.='<div class="metrics three">'.box_metric('HTTPS production connection',$connected?'Connected':'Not configured','Secure DigitalOcean gateway').box_metric('Last successful synchronization',$last?date_ml($last):'Never','Hostinger metadata refresh').box_metric('Usable final-QC hours',setting('qc_final_available','0')==='1'?'Verified':'Awaiting a successful final-QC metadata sync','Gold/silver quality labels').'</div>';
  $html.=panel_start('Connection checks','Production recordings stay on DigitalOcean. Each action uses authenticated access.');
- $html.='<div class="checklist"><div>Online portal & accounts <b>Active</b></div><div>Recording metadata <b>'.($last?'Synchronized':'Not synchronized').'</b></div><div>Private audio playback <b>'.h($audio).'</b></div><div>Human-review storage <b>'.h($write==='ready'?'Ready':($write==='disabled'?'Not activated':'Needs attention')).'</b></div><div>Automatic updates <b>Enabled</b></div><div>Background refresh <b>Use Hostinger scheduled task</b></div></div>';
+ $html.='<div class="checklist"><div>Online portal & accounts <b>Active</b></div><div>Recording metadata <b>'.($last?(sync_fresh()?'Synchronized':'Delayed — metadata refresh required'):'Not synchronized').'</b></div><div>Private audio playback <b>'.h($audio).'</b></div><div>Human-review write-back <b>'.h($write==='ready'?'Ready':'Disabled by production owner').'</b></div><div>Automatic updates <b>Enabled</b></div><div>Background refresh <b>Use Hostinger scheduled task</b></div></div>';
  $html.='<details class="help-disclosure"><summary><span class="help-circle">?</span> What do these statuses mean?</summary><p>Metadata sync brings authorized recording details from DigitalOcean to this online portal. Private audio is streamed on demand. Final supervisor decisions are stored independently from the collector arrival-QC status and confirmed by DigitalOcean before being shown as final. Hostinger scheduled tasks handle unattended refresh.</p></details></section>';
  $html.=panel_start('Synchronize now','Check for the latest production metadata without modifying original recordings.');
  $html.='<form method="post" action="'.h(linkto('sync')).'">'.csrf_input().'<button type="submit" class="btn primary" '.(!$connected?'disabled':'').'>'.svg_icon('sync').' Sync now</button></form></section>';
@@ -319,6 +451,6 @@ function settings_page(array $u): string {
  $html.='<form method="post" action="'.h(linkto('save_settings')).'" class="settings-form">'.csrf_input().'<label>Live synchronization check interval<select name="refresh_seconds">'.select_options(['5'=>'Every 5 seconds','10'=>'Every 10 seconds','15'=>'Every 15 seconds','30'=>'Every 30 seconds','60'=>'Every 60 seconds'],(string)$period).'</select></label><button class="btn primary">Save settings</button></form>';
  $html.='<details class="help-disclosure"><summary><span class="help-circle">?</span> Background synchronization</summary><p>Live checks occur while the browser is open. To refresh unattended, configure the Hostinger cron task for <code>cron/sync.php</code> at a supported interval. The website cannot guarantee background execution every five seconds on shared hosting.</p></details></section>';
  $html.=panel_start('Access and decision protection','These safeguards remain enforced on the server, not only by the interface.');
- $html.='<div class="checklist"><div>Admin visibility <b>All contributors and accounts</b></div><div>Supervisor visibility <b>Assigned contributors only</b></div><div>Private audio playback <b>Checked for each recording</b></div><div>Supervisor decisions <b>Final once securely saved — no second reviewer</b></div><div>Audit history <b>Append-only review attempts</b></div><div>Version <b>0.0.0.1</b></div></div></section>';
+ $html.='<div class="checklist"><div>Admin visibility <b>All contributors and accounts</b></div><div>Supervisor visibility <b>Assigned contributors only</b></div><div>Private audio playback <b>Checked for each recording</b></div><div>Supervisor decisions <b>Final once securely saved — no second reviewer</b></div><div>Audit history <b>Append-only review attempts</b></div><div>Version <b>'.h(APP_VERSION).'</b></div></div></section>';
  return $html;
 }

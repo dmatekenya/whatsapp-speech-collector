@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "^(client\.php)$">
+ Require all denied
+</FilesMatch>

@@ -1,0 +1,40 @@
+/* V63 domain overview; scoped to new page */
+.pa-overview{margin-top:18px;max-width:1600px}
+.pa-nav-main{color:inherit!important;text-decoration:none!important;flex:1;min-width:0;font:inherit}
+.pa-toolbar{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:18px}
+.pa-toolbar h2{margin:0 0 6px;font-size:19px;color:var(--text,#172643)}
+.pa-toolbar p{margin:0;color:var(--muted,#71809a);line-height:1.5;font-size:13px;max-width:850px}
+.pa-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.pa-card{min-width:0;padding:20px 19px 18px;background:var(--surface,#fff);border:1px solid var(--border,#e0e5f0);border-radius:18px;box-shadow:0 8px 25px rgba(20,30,57,.035)}
+.pa-card-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.pa-card h2{font-size:18px;line-height:1.3;margin:0 0 7px;color:var(--text,#152745)}
+.pa-card-head p{color:var(--muted,#697993);font-size:12px;line-height:1.5;margin:0;max-width:245px}
+.pa-workspace{font-size:11px;font-weight:700;color:#6151da;text-decoration:none;white-space:nowrap;padding-top:5px}
+.pa-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:19px 0 12px}
+.pa-stats>div{min-width:0;background:var(--subtle,#f5f6fb);border:1px solid var(--border,#e5e8ef);padding:12px 9px;border-radius:10px}
+.pa-stats small{display:block;font-size:10px;line-height:1.35;min-height:28px;color:var(--muted,#72809a)}
+.pa-stats strong{display:block;margin-top:4px;font-size:20px;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--text,#152745)}
+.pa-visual{display:grid;place-items:center;margin:5px 0 15px;min-height:222px}
+.pa-chart{width:100%;max-width:245px;min-height:220px;display:grid;place-items:center}
+.pa-chart svg{max-width:100%;width:220px;height:220px;overflow:visible}
+.pa-chart .pa-segment{cursor:pointer;transition:stroke-width .15s ease,opacity .15s ease;outline:none}
+.pa-chart .pa-segment:hover,.pa-chart .pa-segment:focus-visible,.pa-chart .pa-segment[data-selected="true"]{stroke-width:41;filter:drop-shadow(0 0 2px rgba(0,0,0,.11))}
+.pa-spinner{padding:35px 10px;color:var(--muted,#6d7b8f);font-size:13px;text-align:center;line-height:1.6}
+.pa-selection{font-size:13px;line-height:1.6;padding:12px;background:var(--subtle,#f6f7fb);color:var(--text,#152745);border-radius:10px;margin-bottom:15px;min-height:48px}
+.pa-selection strong{font-weight:750}
+.pa-table{display:grid;gap:4px;max-height:310px;overflow:auto}
+.pa-domain{display:grid;grid-template-columns:12px minmax(0,1fr) 45px 60px;align-items:center;width:100%;gap:7px;border:1px solid transparent;background:none;border-radius:8px;color:var(--text,#162849);text-align:left;padding:7px 6px;cursor:pointer;font:inherit}
+.pa-domain:hover,.pa-domain:focus-visible,.pa-domain[data-selected="true"]{background:var(--subtle,#eff1fd);border-color:var(--border,#e1e5f4)}
+.pa-swatch{width:11px;height:11px;border-radius:3px;display:block}
+.pa-domain-name{font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.pa-domain-count,.pa-domain-share{text-align:right;font-variant-numeric:tabular-nums;font-size:11px;font-weight:750}
+.pa-domain-count{color:var(--muted,#66728a)}
+.pa-footnote{font-size:11px;line-height:1.5;color:var(--muted,#697993);margin:15px 0 0}
+.pa-method{margin:20px 0 5px;font-size:12px;line-height:1.6;color:var(--muted,#687895)}
+@media(max-width:1270px){.pa-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.pa-grid{grid-template-columns:1fr}.pa-card{padding:17px}.pa-toolbar{align-items:flex-start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.pa-chart .pa-segment{transition:none}}
+[data-theme="dark"] .pa-card,[data-theme="dark"] .pa-stats>div{background:#19263b;border-color:#394962}
+[data-theme="dark"] .pa-selection,[data-theme="dark"] .pa-domain:hover,[data-theme="dark"] .pa-domain:focus-visible,[data-theme="dark"] .pa-domain[data-selected="true"]{background:#24324b}
+[data-theme="dark"] .pa-toolbar h2,[data-theme="dark"] .pa-card h2,[data-theme="dark"] .pa-stats strong,[data-theme="dark"] .pa-selection,[data-theme="dark"] .pa-domain{color:#edf2fb}
+[data-theme="dark"] .pa-stats small,[data-theme="dark"] .pa-method,[data-theme="dark"] .pa-card-head p,[data-theme="dark"] .pa-toolbar p,[data-theme="dark"] .pa-footnote{color:#bac6db}

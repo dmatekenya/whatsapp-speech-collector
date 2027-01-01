@@ -1,6 +1,6 @@
 <?php
 /**
- * Masakhane admin Overview — public-safe aggregate proxy.
+ * Masakhane admin Overview — verified district and other public-safe aggregates.
  * This endpoint contains NO credentials, performs NO database writes and only
  * retrieves aggregated statistics already published by ZaZoAI.
  */
@@ -106,59 +106,13 @@ try {
         $safe[$field] = $list;
     }
 
-    // If the publisher adds a verified country dimension in the future, prefer it.
-    $countrySource = 'not_recorded';
-    if (is_array($dimensions['country'] ?? null)) {
-        $country = [];
-        $countrySum = 0;
-        foreach ($dimensions['country'] as $row) {
-            if (!is_array($row) || !is_string($row['name'] ?? null)
-                || !is_int($row['duration_ms'] ?? null) || $row['duration_ms'] < 0) {
-                throw new RuntimeException('Invalid country breakdown');
-            }
-            $country[] = [
-                'name' => substr($row['name'], 0, 130),
-                'duration_ms' => $row['duration_ms'],
-                'contributors' => is_int($row['contributors'] ?? null) ? $row['contributors'] : null,
-            ];
-            $countrySum += $row['duration_ms'];
-        }
-        if (abs($countrySum - $totalMs) <= max(120000, (int)round($totalMs * 0.03))) {
-            $safe['country'] = $country;
-            $countrySource = 'recorded';
-        }
-    }
-    if ($countrySource !== 'recorded') {
-        // Country was NOT collected in the supplied PostgreSQL schema.
-        // Infer Malawi ONLY for recognizable Malawi district names. Small
-        // suppressed groups must remain unverified; never allocate them blindly.
-        $malawiDistricts = [
-            'balaka','blantyre','chikwawa','chiradzulu','chitipa','dedza',
-            'dowa','karonga','kasungu','likoma','lilongwe','machinga',
-            'mangochi','mchinji','mulanje','mwanza','mzimba','mzuzu',
-            'neno','nkhata bay','nkhatabay','nkhotakota','nsanje','ntcheu',
-            'ntchisi','phalombe','rumphi','salima','thyolo','zomba'
-        ];
-        $known = 0;
-        foreach ($safe['district'] as $row) {
-            if (in_array(strtolower(trim($row['name'])), $malawiDistricts, true)) {
-                $known += $row['duration_ms'];
-            }
-        }
-        $unknown = max(0, $totalMs - $known);
-        $safe['country'] = [];
-        if ($known > 0) $safe['country'][] = ['name' => 'Malawi (district-derived)', 'duration_ms' => $known, 'contributors' => null];
-        if ($unknown > 0) $safe['country'][] = ['name' => 'Country unverified', 'duration_ms' => $unknown, 'contributors' => null];
-        $countrySource = 'derived_from_district';
-    }
     $response = [
         'status' => 'live',
         'total_ms' => $totalMs,
         'generated_at' => (string)($data['demographics_updated_at'] ?? ''),
-        'country_source' => $countrySource,
         'dimensions' => [
             'gender' => $safe['gender'],
-            'country' => $safe['country'],
+            'district' => $safe['district'],
             'age_group' => $safe['age_group'],
             'first_language' => $safe['first_language'],
         ],

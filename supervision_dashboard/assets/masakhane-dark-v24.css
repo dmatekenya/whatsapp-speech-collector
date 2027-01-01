@@ -1,0 +1,223 @@
+/* MASAKHANE-DARK-MODE-V24
+   One shared visual system for Production Supervision and QC Calibration Trial.
+   Loaded as the final section of both COMPLETE existing production and trial CSS files.
+   Only html[data-theme="dark"] is affected. Light mode, routes and data are unchanged.
+   Deliberately does not use global filter/invert or wholesale text !important resets.
+*/
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111827;
+  --surface: #1b293f;
+  --surface2: #24354e;
+  --text: #f0f4fd;
+  --muted: #b6c3d8;
+  --line: #394b63;
+  --nav: #0e1628;
+  --nav2: #22334b;
+  --accent: #b7a8ff;
+  --accent2: #d2c8ff;
+  --green: #7ae4b7;
+  --orange: #ffc77e;
+  --red: #ffacbb;
+  --shadow: 0 6px 22px rgba(1, 6, 19, .14);
+  --cal-ink: var(--text);
+  --cal-muted: var(--muted);
+  --cal-border: var(--line);
+  --cal-accent: var(--accent);
+  --cal-accent-dark: #c9beff;
+  --cal-panel: var(--surface);
+  --cal-faint: var(--bg);
+  --cal-focus: #bcaaff;
+  --msq-control: #172438;
+  --msq-control-border: #61738d;
+  --msq-hover: #2a3d59;
+  --msq-link: #c8baff;
+  --msq-subtle: #94a5bf;
+  --msq-success-bg: #153b33;
+  --msq-success-fg: #9aecc8;
+  --msq-warning-bg: #49371f;
+  --msq-warning-fg: #ffdf9e;
+  --msq-danger-bg: #462a36;
+  --msq-danger-fg: #ffc0ca;
+  --msq-info-bg: #253b5e;
+  --msq-info-fg: #c3dcff;
+  --msq-purple-bg: #352e5d;
+  --msq-purple-fg: #e1d8ff;
+}
+
+/* Base canvas: maintain visible separation between page, panels and controls. */
+html[data-theme="dark"] body,
+html[data-theme="dark"] body.cal-page,
+html[data-theme="dark"] .main,
+html[data-theme="dark"] .cal-main {background: var(--bg);color:var(--text)}
+html[data-theme="dark"] .topbar {background:#182338;border-color:var(--line)}
+html[data-theme="dark"] :is(.panel,.metric-card,.cal-kpi,.cal-condition-panel,.cal-filters,.cal-table-scroll,.cal-report-panel,.cal-report-filters,.cal-report-notice,.cal-readonly-notice,.account-menu,.auth-card,.photo-modal-dialog,.photo-avatar-preview-card) {
+  background:var(--surface); border-color:var(--line); color:var(--text);
+}
+html[data-theme="dark"] :is(.metric-card,.cal-kpi,.panel,.cal-report-panel) {box-shadow:var(--shadow)}
+html[data-theme="dark"] :is(h1,h2,h3,.page-heading h1,.panel-head h2,.cal-table-header strong,.cal-report-section-head h2,.cal-condition-head h2,.cal-kpi strong,.metric-value,.ring-inside strong,.ring-stat strong,.ring-side strong,.auth-card h1) {color:var(--text)}
+html[data-theme="dark"] :is(.muted,small,.tiny,.page-heading p,.metric-desc,.cal-report-section-head p,.cal-report-notice p,.cal-help,.cal-muted,.cal-table td small,.cal-condition-head p,.cal-condition-summary-count,.cal-table-header span,.cal-pages span,.cal-report-footnote,.hint,.photo-editor-help,.photo-editor-stage p,.profile-form-panel p) {color:var(--muted)}
+
+/* Navbar, breadcrumb, sidebar and account controls use a single hierarchy. */
+html[data-theme="dark"] .sidebar {background:var(--nav);border-right:1px solid #273950}
+html[data-theme="dark"] .brand {border-bottom-color:#283a52}
+html[data-theme="dark"] .menu-caption {color:#aebdd6}
+html[data-theme="dark"] .menu-link {color:#c6d1e5}
+html[data-theme="dark"] .menu-link:hover,
+html[data-theme="dark"] .nav-group>summary:hover {background:#253552;color:#fff}
+html[data-theme="dark"] .menu-link.active,
+html[data-theme="dark"] .nav-submenu .menu-link.active {background:#322d57;color:#fff;border-color:#baa8ff}
+html[data-theme="dark"] .sidebar-account {border-color:#33435a;color:#fff}
+html[data-theme="dark"] .sidebar-account small,
+html[data-theme="dark"] .brand small {color:#c0cce0}
+html[data-theme="dark"] .breadcrumbs,
+html[data-theme="dark"] .breadcrumbs strong,
+html[data-theme="dark"] .breadcrumbs a {color:#becae0}
+html[data-theme="dark"] .breadcrumbs a:hover {color:#fff}
+html[data-theme="dark"] :is(.icon-button,.bell-button,.user-chip,.account-trigger,.account-trigger .chevron,.nav-chevron) {color:#d6e0f3}
+html[data-theme="dark"] .icon-button:hover,
+html[data-theme="dark"] .account-trigger:hover {background:var(--surface2);border-radius:9px}
+html[data-theme="dark"] .top-search,
+html[data-theme="dark"] .top-search-form {background:var(--msq-control);border-color:var(--line);color:var(--muted)}
+html[data-theme="dark"] .top-search-form input[type="search"] {background:transparent;color:var(--text);border:0}
+html[data-theme="dark"] .sync-button {background:#302a56 !important;border-color:#605596 !important;color:#e2d8ff !important}
+html[data-theme="dark"] .sync-button:hover {background:#413774 !important}
+html[data-theme="dark"] .sync-state {color:#9aecc8}
+html[data-theme="dark"] .sync-state small {color:#b9c8dc}
+html[data-theme="dark"] .sync-state.offline {color:#ffdf9e}
+html[data-theme="dark"] :is(.account-menu-header,.account-menu form,.footer) {border-color:var(--line)}
+html[data-theme="dark"] .account-menu :is(a,form button) {color:var(--text)}
+html[data-theme="dark"] .account-menu :is(a,form button):hover {background:var(--msq-hover)}
+
+/* Neutral body labels, filter labels, CTA buttons and keyboard focus. */
+html[data-theme="dark"] :is(label,.metric-label,.cal-eyebrow,.cal-condition-form label,.cal-filters label,.cal-report-filters label,.cal-kpi span,.cal-report-section-head p,.cal-table-header span,.ring-stat span,.ring-side span,.identity-line span,.checklist>div,.photo-stage-caption,.photo-modal-feedback) {color:#c4cfe2}
+html[data-theme="dark"] :is(input,select,textarea,.cal-condition-form select,.cal-filters label input,.cal-filters label select,.cal-check-form input,.cal-check-form select,.cal-report-filters select) {
+  color:var(--text);background:var(--msq-control);border:1px solid var(--msq-control-border);
+  opacity:1; box-shadow:none;
+}
+html[data-theme="dark"] :is(input,textarea)::placeholder {color:#a7b7cd;opacity:1}
+html[data-theme="dark"] select option {background:#1b293f;color:var(--text)}
+html[data-theme="dark"] :is(input,textarea,select):hover:not(:disabled) {border-color:#8495b5}
+html[data-theme="dark"] :is(input,textarea,select):focus,
+html[data-theme="dark"] :is(input,textarea,select):focus-visible {
+  border-color:#c3b4ff;outline:2px solid #c3b4ff;outline-offset:1px;box-shadow:0 0 0 3px rgba(174,151,255,.2);
+}
+html[data-theme="dark"] :is(button,a,summary,[role="button"]):focus-visible {outline:2px solid #cfbfff !important;outline-offset:3px}
+html[data-theme="dark"] :is(.btn,.cal-shell .btn) {color:var(--text);background:var(--surface2);border-color:#516481}
+html[data-theme="dark"] :is(.btn,.cal-shell .btn):hover:not(:disabled) {background:var(--msq-hover);border-color:#8191aa;filter:none}
+html[data-theme="dark"] :is(.btn.primary,.cal-shell .btn.primary) {background:#6851d3;border-color:#7661db;color:#fff}
+html[data-theme="dark"] :is(.btn.primary,.cal-shell .btn.primary):hover:not(:disabled) {background:#7661e3;border-color:#9d8af0;color:#fff}
+html[data-theme="dark"] :is(.btn.outline,.cal-shell .btn.outline) {background:var(--surface2);color:#e3e8fb;border-color:#566887}
+html[data-theme="dark"] :is(.btn:disabled,button:disabled,input:disabled,select:disabled) {opacity:.53;cursor:not-allowed}
+html[data-theme="dark"] input[type="checkbox"] {accent-color:#aa98fb}
+
+/* Tables: readable rows, subtle separators, no harsh white rules. */
+html[data-theme="dark"] :is(.table-scroll,.cal-table-scroll) {background:var(--surface);border-color:var(--line);scrollbar-color:#647895 #1b293f}
+html[data-theme="dark"] :is(.table-scroll table,.cal-table) {background:transparent;color:var(--text)}
+html[data-theme="dark"] :is(.table-scroll thead,.cal-table thead) {background:var(--surface2)}
+html[data-theme="dark"] :is(.table-scroll th,.cal-table th) {
+  background:var(--surface2);color:#d4dff1;border-color:#40536c;
+}
+html[data-theme="dark"] :is(.table-scroll td,.cal-table td) {
+  color:#e4ecf9;border-bottom:1px solid #34455e;background:transparent;
+}
+html[data-theme="dark"] :is(.table-scroll tbody tr:hover,.cal-table tbody tr:hover) {background:#283c58}
+html[data-theme="dark"] :is(.table-scroll td strong,.table-scroll td b,.cal-table td strong) {color:#f2f5ff}
+html[data-theme="dark"] :is(.table-scroll td a:not(.btn),.cal-table td a:not(.btn),.cal-strong-link,.cal-view-link,.cal-mini-more,.cal-clear-inline,.cal-condition-disclosure>summary,.cal-advanced>summary) {color:var(--msq-link)}
+html[data-theme="dark"] :is(.table-scroll td a:not(.btn),.cal-table td a:not(.btn)):hover {color:#efeaff;background:#373359}
+html[data-theme="dark"] .no-data,
+html[data-theme="dark"] .cal-empty {color:#c4cfdf}
+html[data-theme="dark"] :is(.cal-table td small,.cal-table td .cal-muted,.table-scroll td small) {color:#b4c2d7}
+html[data-theme="dark"] .pages {color:var(--muted)}
+html[data-theme="dark"] .footer {color:#aebdd2}
+
+/* Calibration condition selection, study reports, filter chips and summary blocks. */
+html[data-theme="dark"] :is(.cal-condition-item,.cal-condition-mini,.cal-condition-badge,.cal-filter-chip) {background:#283751;color:#e1e8f7;border:1px solid #4b5d79}
+html[data-theme="dark"] :is(.cal-condition-item b,.cal-condition-badge b,.cal-condition-mini b,.cal-mini-more) {color:#e0d6ff}
+html[data-theme="dark"] .cal-condition-mini b {background:#3b426a}
+html[data-theme="dark"] .cal-condition-item:hover,
+html[data-theme="dark"] :is(.cal-condition-mini,.cal-condition-badge,.cal-filter-chip):hover {background:#37365f;border-color:#9989df;color:#fff}
+html[data-theme="dark"] .cal-condition-item.active {background:#36315d;border-color:#b5a5ff;color:#fff}
+html[data-theme="dark"] .cal-condition-count {background:#354764;color:#f1f5ff}
+html[data-theme="dark"] .cal-condition-disclosure>summary {border-color:var(--line)}
+html[data-theme="dark"] .cal-advanced {border-color:var(--line)}
+html[data-theme="dark"] .cal-filter-summary {background:#283751;color:#d6e2f6}
+html[data-theme="dark"] .cal-report-panel {background:var(--surface);border-color:var(--line)}
+html[data-theme="dark"] .cal-report-panel h2 {color:var(--text)}
+html[data-theme="dark"] .cal-report-filters label {color:#c4cfe2}
+html[data-theme="dark"] .cal-readonly-notice {background:#263956;border-color:#4b648a;color:#dce9ff}
+html[data-theme="dark"] .cal-info-icon {background:#36517b;border-color:#647ba7;color:#e1edff}
+html[data-theme="dark"] .cal-retry {background:#49371f;border-color:#9d7546;color:#ffe3ae}
+html[data-theme="dark"] .cal-help code {background:#273a54;color:#dae4ff}
+
+/* State badges: harmonized semantic roles, readable on dark surfaces. */
+html[data-theme="dark"] :is(.pill.pending,.cal-status.cal-pending) {background:var(--msq-warning-bg);color:var(--msq-warning-fg)}
+html[data-theme="dark"] :is(.pill.accepted,.pill.success,.cal-status.cal-yes) {background:var(--msq-success-bg);color:var(--msq-success-fg)}
+html[data-theme="dark"] :is(.pill.rejected,.pill.error,.cal-status.cal-no) {background:var(--msq-danger-bg);color:var(--msq-danger-fg)}
+html[data-theme="dark"] :is(.pill.needs_review,.cal-status.cal-unclear) {background:var(--msq-purple-bg);color:var(--msq-purple-fg)}
+html[data-theme="dark"] .pill:not(.pending):not(.accepted):not(.rejected):not(.needs_review) {background:#34435b;color:#e2eafb}
+html[data-theme="dark"] :is(.notice,.connection-note) {background:#2b3b57;border-color:#556f97;color:#dfebff}
+html[data-theme="dark"] .notice.success {background:var(--msq-success-bg);border-color:#366f60;color:var(--msq-success-fg)}
+html[data-theme="dark"] .notice.warning {background:var(--msq-warning-bg);border-color:#906e44;color:var(--msq-warning-fg)}
+html[data-theme="dark"] .notice.error {background:var(--msq-danger-bg);border-color:#98546a;color:var(--msq-danger-fg)}
+
+/* Metrics, progress charts, small panels and calendar. Preserve original chart data. */
+html[data-theme="dark"] :is(.metric-label,.cal-kpi span,.ring-inside small) {color:#c5d0e2}
+html[data-theme="dark"] :is(.metric-card.link-card:hover,.cal-kpi-link:hover,.action-tiles a:hover) {background:#22344e;border-color:#8c7dcf;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+html[data-theme="dark"] .cal-kpi-link.is-selected {background:#252d4f;border-color:#a495ed}
+html[data-theme="dark"] .progress-ring {background:conic-gradient(var(--accent) var(--pct),#354360 0)}
+html[data-theme="dark"] .ring-inside {background:var(--surface)}
+html[data-theme="dark"] .goalbar {background:#34435b}
+html[data-theme="dark"] .ring-side>div {background:var(--surface2)}
+html[data-theme="dark"] .action-tiles a,
+html[data-theme="dark"] .daycell,
+html[data-theme="dark"] .confirm-row {background:var(--surface2);color:var(--text);border-color:var(--line)}
+html[data-theme="dark"] .daycell:hover,
+html[data-theme="dark"] .daycell.chosen {background:#37315e;border-color:#b5a5ff}
+html[data-theme="dark"] .checklist>div,
+html[data-theme="dark"] .assignment-row {border-color:var(--line)}
+html[data-theme="dark"] :is(.profile-layout,.photo-modal) {color:var(--text)}
+html[data-theme="dark"] :is(.password-toggle,.photo-close,.photo-editor-stage,.crop-stage) {background:var(--surface2);border-color:var(--line);color:var(--text)}
+html[data-theme="dark"] code {background:#2b3d57;color:#e5ecff}
+html[data-theme="dark"] audio {color-scheme:dark}
+html[data-theme="dark"] :is(.table-scroll,.cal-table-scroll,.sidebar-scroller)::-webkit-scrollbar {height:10px;width:10px}
+html[data-theme="dark"] :is(.table-scroll,.cal-table-scroll,.sidebar-scroller)::-webkit-scrollbar-track {background:#1a273b}
+html[data-theme="dark"] :is(.table-scroll,.cal-table-scroll,.sidebar-scroller)::-webkit-scrollbar-thumb {background:#677895;border-radius:10px;border:2px solid #1a273b}
+/* Existing no-underline design and functional focus indications preserved. */
+html[data-theme="dark"] a[href],
+html[data-theme="dark"] a[href]:hover {text-decoration:none!important}
+@media (prefers-reduced-motion:reduce) {
+  html[data-theme="dark"] :is(.metric-card.link-card,.cal-kpi-link,.menu-link) {transition:none}
+}
+/* END MASAKHANE-DARK-MODE-V24 */
+
+/* V24 specificity guard against legacy calibration-specific dark rules. */
+html[data-theme="dark"] .cal-shell .cal-condition-item,
+html[data-theme="dark"] .cal-shell .cal-condition-mini,
+html[data-theme="dark"] .cal-shell .cal-condition-badge {
+  background:#283751;color:#e1e8f7;border-color:#4b5d79;
+}
+html[data-theme="dark"] .cal-shell .cal-condition-item.active {
+  background:#36315d;border-color:#b5a5ff;color:#fff;
+}
+html[data-theme="dark"] .cal-shell .cal-condition-item:hover,
+html[data-theme="dark"] .cal-shell .cal-condition-mini:hover,
+html[data-theme="dark"] .cal-shell .cal-condition-badge:hover {
+  background:#37365f;border-color:#9989df;color:#fff;
+}
+html[data-theme="dark"] .cal-shell .cal-condition-item.empty:not(.active) {opacity:.82}
+html[data-theme="dark"] .cal-shell .cal-filters :is(input,select),
+html[data-theme="dark"] .cal-shell .cal-condition-form select,
+html[data-theme="dark"] .cal-shell .cal-check-form :is(input,select),
+html[data-theme="dark"] .cal-shell .cal-report-filters select {
+  background:var(--msq-control);border-color:var(--msq-control-border);color:var(--text);
+}
+html[data-theme="dark"] .cal-shell .cal-filters :is(input,select):focus-visible,
+html[data-theme="dark"] .cal-shell .cal-check-form :is(input,select):focus-visible {
+  border-color:#c3b4ff;outline:2px solid #c3b4ff;outline-offset:1px;
+}
+html[data-theme="dark"] .cal-shell .cal-table th {color:#d4dff1;border-color:#40536c}
+html[data-theme="dark"] .cal-shell .cal-table td {color:#e4ecf9;border-color:#34455e}
+html[data-theme="dark"] .cal-shell .cal-table tbody tr:hover {background:#283c58}
+html[data-theme="dark"] .cal-shell .cal-readonly-notice {background:#263956;color:#dce9ff;border-color:#4b648a}
+html[data-theme="dark"] .cal-shell .cal-status.cal-pending {background:var(--msq-warning-bg);color:var(--msq-warning-fg)}

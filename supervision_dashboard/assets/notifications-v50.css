@@ -1,0 +1,30 @@
+/* Masakhane notification menu V50. Scoped; light and dark, desktop and mobile. */
+.notification-dropdown{position:relative;flex:0 0 auto;display:inline-flex;align-items:center}
+.notification-dropdown .bell-button{border:0;background:transparent;cursor:pointer;line-height:1;color:var(--text,#24324b);border-radius:10px;align-items:center;justify-content:center;min-height:36px;min-width:36px}
+.notification-dropdown .bell-button:hover,.notification-dropdown .bell-button[aria-expanded="true"]{background:var(--surface2,#eff1fa)}
+.notification-dropdown .bell-button:focus-visible,.notification-menu :is(a,button):focus-visible{outline:2px solid var(--accent,#604be5);outline-offset:2px}
+.notification-menu[hidden]{display:none!important}
+.notification-menu{position:absolute;right:-45px;top:calc(100% + 15px);width:min(410px,calc(100vw - 24px));max-height:min(590px,calc(100dvh - 92px));display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--text,#172642);border:1px solid var(--line,#dae1ee);border-radius:15px;box-shadow:0 22px 65px rgba(15,30,55,.22);z-index:200;overflow:hidden}
+.notification-menu-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:17px 18px 13px;border-bottom:1px solid var(--line,#dae1ee)}
+.notification-menu-heading h2{font-size:15px;line-height:1.35;margin:0 0 4px;color:var(--text,#172642)}
+.notification-menu-heading p{font-size:12px;margin:0;color:var(--muted,#5b6a82)}
+.notification-close{padding:0 6px;min-height:28px;min-width:28px;border:0;background:transparent;color:var(--muted,#5b6a82);font-size:24px;line-height:1;cursor:pointer;border-radius:7px}
+.notification-close:hover{background:var(--surface2,#f1f3f8);color:var(--text,#172642)}
+.notification-menu-body{flex:1;min-height:70px;overflow-y:auto;overscroll-behavior:contain}
+.notification-item{display:flex;flex-direction:column;gap:3px;padding:12px 18px;border-bottom:1px solid var(--line,#e5eaf2);color:var(--text,#172642)!important;line-height:1.4}
+.notification-item:hover,.notification-item:focus-visible{background:var(--surface2,#f3f5ff)}
+.notification-item strong{font-size:12px;font-weight:750}
+.notification-item span{font-size:11px;overflow-wrap:anywhere;color:var(--muted,#5b6a82)}
+.notification-item small{font-size:10px;color:var(--muted,#68768c)}
+.notification-empty,.notification-error{margin:0;padding:25px 18px;font-size:12px;line-height:1.6;color:var(--muted,#5b6a82)}
+.notification-error{color:#c14551}
+.notification-menu-footer{padding:11px 14px;display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--line,#dae1ee);background:var(--surface,#fff)}
+.notification-menu-footer a{color:var(--accent,#5d47d9)!important;font-size:11px;font-weight:750;padding:8px 4px}
+.notification-menu-footer form{margin:0}
+.notification-menu-footer button{border:1px solid var(--line,#cbd4e6);background:var(--surface2,#f5f6fb);color:var(--text,#172642);border-radius:8px;min-height:32px;padding:7px 9px;font-weight:700;font-size:11px;cursor:pointer}
+.notification-menu-footer button:hover:not(:disabled){border-color:var(--accent,#6b51e5)}
+.notification-menu-footer button:disabled{opacity:.5;cursor:default}
+html[data-theme="dark"] .notification-menu{box-shadow:0 18px 48px rgba(0,0,0,.5)}
+html[data-theme="dark"] .notification-error{color:#ffb5c4}
+@media(max-width:700px){.notification-menu{position:fixed;top:calc(62px + env(safe-area-inset-top,0px));right:8px;left:8px;width:auto;max-height:calc(100dvh - 78px);border-radius:13px}.notification-menu-footer{gap:6px}}
+@media(max-width:350px){.notification-menu-footer{flex-direction:column;align-items:stretch}.notification-menu-footer a,.notification-menu-footer button{width:100%;text-align:center}}

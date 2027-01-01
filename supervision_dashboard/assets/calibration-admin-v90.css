@@ -1,0 +1,41 @@
+/* Masakhane QC Trial V90 — additive, restrained styling for admin-only tools. */
+.cal90-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 22px}
+.cal90-stats>div {padding:17px 18px;border:1px solid var(--line,#dce2f1);border-radius:14px;background:var(--card,#fff);min-width:0;box-shadow:0 1px 2px rgba(16,28,58,.025)}
+.cal90-stats span {display:block;color:var(--muted,#65728c);font-size:.81rem;line-height:1.4;margin-bottom:8px}
+.cal90-stats strong {display:block;color:var(--ink,#17223a);font-size:1.6rem;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
+.cal90-form,.cal90-filters {display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0 24px}
+.cal90-form {align-items:stretch;flex-direction:column}
+.cal90-form fieldset {min-width:0;margin:0;padding:15px;border:1px solid var(--line,#dce2f1);border-radius:12px}
+.cal90-form legend {font-weight:700;padding:0 7px}
+.cal90-form>label,.cal90-filters>label {display:flex;flex-direction:column;gap:6px;font-size:.85rem;font-weight:650;color:var(--muted,#65728c)}
+.cal90-form input[type=number],.cal90-filters input,.cal90-filters select {background:var(--card,#fff);border:1px solid var(--line,#cbd5e1);border-radius:9px;padding:10px 12px;min-height:40px;max-width:280px;color:var(--ink,#17223a)}
+.cal90-reviewer-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.cal90-reviewer-grid label {background:var(--card,#fff);display:flex;align-items:center;gap:9px;padding:12px 14px;border:1px solid var(--line,#dce2f1);border-radius:10px;font-weight:600;cursor:pointer}
+.cal90-reviewer-grid label input {width:18px;height:18px;accent-color:#6553e6}
+.cal90-reviewer-grid small {color:var(--muted,#65728c);font-weight:400}
+.cal90-form>.btn,.cal90-preview form>.btn {align-self:flex-start}
+.cal90-preview {padding:18px 20px;border:1px solid #aea1fb;border-radius:13px;background:rgba(105,85,222,.045);margin:18px 0 24px}
+.cal90-preview h3 {margin:0 0 8px}
+.cal90-preview p {margin:0 0 14px}
+.cal90-preview form {margin-top:14px}
+.cal90-warning {background:rgba(234,164,49,.10);border:1px solid #e4bc79;padding:12px;border-radius:9px}
+.cal90-saved-note {max-width:420px;min-width:170px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cal90-pages {display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:18px}
+.cal90-note {font-size:.83rem;color:var(--muted,#65728c);margin-top:8px;margin-bottom:18px}
+.cal90-filters .btn {min-height:40px}
+.cal90-table {width:100%;font-variant-numeric:tabular-nums}
+.cal90-table th {white-space:nowrap}
+.cal90-table td {vertical-align:top}
+.cal90-table small {display:block;color:var(--muted,#65728c);margin-top:4px}
+@media (max-width:950px) {.cal90-stats {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px) {
+ .cal90-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .cal90-stats>div {padding:12px}
+ .cal90-stats strong {font-size:1.35rem}
+ .cal90-form>.btn {width:100%;align-self:stretch}
+ .cal90-filters {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .cal90-filters>label {min-width:0}
+ .cal90-filters input,.cal90-filters select {max-width:100%;width:100%}
+ .cal90-filters>.btn {width:100%}
+ .cal90-preview {padding:14px}
+}

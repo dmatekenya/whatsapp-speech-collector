@@ -1,0 +1,34 @@
+/* V79: common annotation header, responsive deadlines, and admin control panel */
+.sqm79-countdown{position:relative;flex:0 1 auto;min-width:0;z-index:60;font-size:12px}
+.sqm79-countdown summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;border:1px solid #dedff2;background:#f7f7ff;padding:7px 11px;border-radius:11px;min-height:44px;white-space:nowrap;color:#594aca;user-select:none}
+.sqm79-countdown summary::-webkit-details-marker{display:none}
+.sqm79-countdown summary>svg{flex-shrink:0}
+.sqm79-countdown-summary{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.sqm79-countdown-summary small{color:#646d88;font-size:10px;font-weight:650;max-width:150px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.sqm79-countdown-summary strong{color:#302f67;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sqm79-countdown-arrow{font-size:17px;color:#8e85bf}
+.sqm79-countdown[open] summary,.sqm79-countdown summary:focus-visible{outline:2px solid #8c72ed;outline-offset:2px}
+.sqm79-countdown-panel{position:absolute;top:calc(100% + 9px);right:0;width:335px;max-width:calc(100vw - 20px);border:1px solid var(--line,#dfe4ef);background:var(--surface,#fff);color:var(--text,#12213d);box-shadow:0 14px 38px #0c16352b;border-radius:14px;padding:16px;z-index:100}
+.sqm79-countdown-heading{font-size:13px;font-weight:800;margin-bottom:12px}
+.sqm79-countdown-heading small{display:block;font-size:11px;font-weight:500;margin-top:3px}
+.sqm79-countdown ul{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+.sqm79-countdown-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line,#e1e6f0);border-radius:9px;padding:10px;font-size:12px}
+.sqm79-countdown-item span{color:var(--muted,#5c6b83)}
+.sqm79-countdown-item strong{font-weight:780;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text,#172341)}
+.sqm79-countdown-item.sqm79-overdue strong,.sqm79-countdown.sqm79-overdue summary strong{color:#bd303e}
+.sqm79-deadline-admin .panel-head p{line-height:1.6;max-width:660px}
+.sqm79-deadline-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.sqm79-deadline-grid label{font-size:13px;font-weight:800;background:var(--surface2,#f7f8fc);border:1px solid var(--line,#e3e7f0);border-radius:12px;padding:15px;color:var(--text,#24344f);min-width:0}
+.sqm79-deadline-grid label span{display:block;font-weight:500;font-size:11px;color:var(--muted,#60718a);margin:5px 0 12px}
+.sqm79-deadline-grid label input{width:100%;font-size:13px;background:var(--surface,#fff);color:var(--text,#24344f)}
+.sqm79-admin-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--line,#e3e6f0);padding-top:18px}
+.sqm79-admin-actions p{margin:0;color:var(--muted,#65748d);font-size:12px;max-width:600px}
+.sqm79-deadline-error{color:#9c2635;background:#fff0f0;border:1px solid #e6c4c4;border-radius:9px;padding:12px;margin:10px 0}
+html[data-theme="dark"] .sqm79-countdown summary{background:#222c43;color:#c6bbff;border-color:#3a4560}
+html[data-theme="dark"] .sqm79-countdown-summary strong{color:#e9e5ff}
+html[data-theme="dark"] .sqm79-countdown-summary small{color:#b4bfd4}
+html[data-theme="dark"] .sqm79-countdown.sqm79-overdue summary strong{color:#ff9aa4}
+html[data-theme="dark"] .sqm79-countdown-item.sqm79-overdue strong{color:#ff9aa4}
+@media(max-width:1050px){.sqm79-deadline-grid{grid-template-columns:1fr}.sqm79-admin-actions{flex-wrap:wrap}}
+@media(max-width:850px){.sqm79-countdown summary{padding:6px 9px;gap:6px;min-height:41px}.sqm79-countdown-summary small{font-size:9px;max-width:95px}.sqm79-countdown-summary strong{font-size:12px}.sqm79-countdown-arrow{display:none}.sqm79-countdown-panel{position:fixed;top:70px;left:8px;right:8px;max-width:none;width:auto}.topbar .sqm79-countdown{margin-left:auto}}
+@media(max-width:420px){.sqm79-countdown summary{padding:5px 6px}.sqm79-countdown summary>svg{width:14px}.sqm79-countdown-summary small{max-width:87px}.sqm79-countdown-summary strong{font-size:11px}}

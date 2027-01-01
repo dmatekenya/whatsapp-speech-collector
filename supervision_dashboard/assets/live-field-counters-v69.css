@@ -1,0 +1,11 @@
+/* Masakhane V69 live-limit indicators; uses existing palette and is scoped. */
+.sqm-live-counter-v69 {display:block;width:fit-content;max-width:100%;margin:6px 0 0;font-size:12px;font-weight:650;line-height:1.4;color:#64748b;letter-spacing:.01em;}
+.sqm-live-counter-v69-existing {display:block;}
+.sqm-live-counter-v69.sqm-counter-at-v69 {color:#9a6700;}
+.sqm-live-counter-v69.sqm-counter-over-v69 {color:#b42318;font-weight:800;}
+.sqm-live-counter-v69.sqm-counter-min-v69 {color:#64748b;}
+.sqm-live-message-v69 {display:block;min-height:0;font-size:12px;line-height:1.45;margin:3px 0 6px;color:#9a6700;}
+.sqm-live-message-v69:empty {display:none;}
+.sqm-live-message-v69.sqm-message-over-v69 {color:#b42318;font-weight:700;}
+textarea.sqm-field-over-v69,input.sqm-field-over-v69 {border-color:#d92d20!important;outline:2px solid rgba(217,45,32,.15);outline-offset:0;}
+@media (prefers-color-scheme: dark){.sqm-live-counter-v69{color:#a7b5ca}.sqm-live-counter-v69.sqm-counter-at-v69,.sqm-live-message-v69:not(.sqm-message-over-v69){color:#facc15}.sqm-live-counter-v69.sqm-counter-over-v69,.sqm-live-message-v69.sqm-message-over-v69{color:#fda29b}}

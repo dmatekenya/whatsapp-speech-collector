@@ -1,0 +1,28 @@
+/* V1470 admin-only sample planner and compact hint controls. */
+.msk1470-hint{display:flex;align-items:center;gap:7px;flex-wrap:wrap;width:max-content;max-width:100%;margin:8px 0 12px;font-size:12px;font-weight:650;color:inherit}
+.msk1470-help{position:relative;display:inline-flex;align-items:center;vertical-align:middle;flex:0 0 auto;font-weight:400}
+.msk1470-help>summary{width:22px;height:22px;border-radius:50%;border:1px solid currentColor;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;list-style:none;font-size:12px;font-weight:750;opacity:.8}
+.msk1470-help>summary::-webkit-details-marker{display:none}
+.msk1470-help>summary:focus-visible{outline:2px solid #6f54de;outline-offset:3px}
+.msk1470-help-popover{position:absolute;z-index:999;left:0;top:calc(100% + 7px);width:min(480px,calc(100vw - 54px));max-height:50vh;overflow:auto;padding:13px 14px;border-radius:12px;box-shadow:0 14px 38px #0002;background:var(--card-bg,#fff);color:var(--text,#263447);border:1px solid var(--border,#cbd5e1);line-height:1.55;font-size:12px;font-weight:400}
+.msk1470-help-popover .notice{margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;color:inherit!important}
+.msk1470-help:hover>.msk1470-help-popover{display:block}
+@media(hover:hover){.msk1470-help:not([open]):hover>.msk1470-help-popover{display:block}}
+@media(max-width:720px){.msk1470-help-popover{left:auto;right:-16px}}
+
+/* R160: supervisor progress in the existing admin sampling panel. */
+.msk160-progress-summary{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin:0 0 13px;font-size:13px;color:var(--text,#263447)}
+.msk160-progress-summary strong{font-size:14px}
+.msk160-progress-summary span{color:var(--muted,#5d6676)}
+.msk160-progress-table{min-width:760px}
+.msk160-progress-table td,.msk160-progress-table th{vertical-align:middle}
+.msk160-progress-table tbody th{font-weight:650;text-align:left}
+.msk160-progress-table tfoot th,.msk160-progress-table tfoot td{font-weight:700;border-top:2px solid var(--border,#e3e7ed)}
+.msk160-subcount{display:block;margin-top:3px;font-size:11px;font-weight:400;color:var(--muted,#6b7280);white-space:normal}
+.msk160-progress{display:inline-block;vertical-align:middle;position:relative;width:min(130px,65%);height:9px;overflow:hidden;border-radius:9px;background:#e8e4fa;margin-right:7px}
+.msk160-progress-fill{height:100%;background:#6653d5;border-radius:inherit;transition:none}
+.msk160-progress-percent{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px;font-weight:650}
+.msk160-progress-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;margin:12px 0 4px;font-size:12px;color:var(--muted,#5d6676)}
+.msk160-progress-note .msk1470-help{margin:0}
+.msk160-progress-note a{font-weight:650}
+@media(max-width:720px){.msk160-progress-summary{align-items:flex-start}.msk160-progress-table{min-width:740px}}

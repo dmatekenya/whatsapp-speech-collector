@@ -1,0 +1,9 @@
+/* Masakhane V70 — scoped live word/character counter styling */
+.sqm-live-counter-v70{display:block;width:fit-content;max-width:100%;margin:6px 0 0;font-size:12px;font-weight:650;line-height:1.4;color:#64748b;letter-spacing:.01em}
+.sqm-live-counter-v70.sqm-counter-at-v70{color:#9a6700;font-weight:750}
+.sqm-live-counter-v70.sqm-counter-over-v70{color:#b42318;font-weight:800}
+.sqm-live-message-v70{display:block;font-size:12px;line-height:1.45;margin:3px 0 6px;color:#9a6700}
+.sqm-live-message-v70:empty{display:none}
+.sqm-live-message-v70.sqm-message-over-v70{color:#b42318;font-weight:700}
+textarea.sqm-field-over-v70,input.sqm-field-over-v70{border-color:#d92d20!important;outline:2px solid rgba(217,45,32,.15);outline-offset:0}
+@media(prefers-color-scheme:dark){.sqm-live-counter-v70{color:#a7b5ca}.sqm-live-counter-v70.sqm-counter-at-v70,.sqm-live-message-v70:not(.sqm-message-over-v70){color:#facc15}.sqm-live-counter-v70.sqm-counter-over-v70,.sqm-live-message-v70.sqm-message-over-v70{color:#fda29b}}

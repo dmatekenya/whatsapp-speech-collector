@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-const APP_VERSION = '0.0.0.2';
+require_once __DIR__.'/qc_sampling_v1470.php';
+const APP_VERSION = '0.0.0.12';
 const APP_TARGET_HOURS = 500;
 const APP_TIMEZONE = 'Africa/Blantyre';
 ini_set('display_errors','0');
@@ -30,11 +31,104 @@ function cfg(): array {
    $token=require $secretFile;
    if(is_string($token)&&preg_match('/^[a-f0-9]{96}$/D',$token))$conf['review_api_token']=$token;
   }
+  // Operational override stored outside deployable source: no secrets in Git.
+  $stateFile=$base.'/qc_writeback_state.php';
+  if(is_file($stateFile) && !is_link($stateFile)){
+   $flag=require $stateFile;
+   if(is_bool($flag))$conf['qc_writeback_enabled']=$flag;
+  }
  }
  return $conf;
 }
-function db(): PDO { static $pdo=null; if($pdo===null) { $c=cfg(); $pdo=new PDO('mysql:host='.$c['db_host'].';port='.((int)($c['db_port']??3306)).';dbname='.$c['db_name'].';charset=utf8mb4',$c['db_user'],$c['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]); } return $pdo; }
-function query(string $sql,array $params=[]): PDOStatement { $s=db()->prepare($sql); $s->execute($params); return $s; }
+/** V140: optional reconnect resets this request's PDO; never persists connection across requests. */
+function db(bool $reconnect=false): PDO {
+ static $pdo=null;
+ if($reconnect) $pdo=null;
+ if($pdo===null){
+  $c=cfg();
+  $pdo=new PDO('mysql:host='.$c['db_host'].';port='.((int)($c['db_port']??3306)).';dbname='.$c['db_name'].';charset=utf8mb4',
+   $c['db_user'],$c['db_pass'],[
+    PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    PDO::ATTR_EMULATE_PREPARES=>false,
+   ]);
+ }
+ return $pdo;
+}
+
+require_once __DIR__.'/main_study_scope.php';
+/** V140: retry one transient connection failure for read-only GET queries only.
+ * Never retry writes, POST submissions, transactions, locking SELECTs, or
+ * non-connection errors. The original main-study SQL guard always runs.
+ */
+function sqm_v140_safe_read(string $sql, ?string $method=null): bool {
+ $method=$method??(string)($_SERVER['REQUEST_METHOD']??'GET');
+ return $method==='GET' && preg_match('/^\s*(?:SELECT|SHOW|DESCRIBE|EXPLAIN)\b/i',$sql)===1
+  && preg_match('/\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i',$sql)!==1;
+}
+function sqm_v140_transient_connection_error(Throwable $e): bool {
+ if(!$e instanceof PDOException) return false;
+ $state=(string)$e->getCode();
+ if(preg_match('/^08[A-Z0-9]{3}$/i',$state)) return true;
+ $info=$e->errorInfo??[];
+ $number=(int)($info[1]??0);
+ if(in_array($number,[2002,2003,2006,2013,2055,1040,1203],true)) return true;
+ // PDO may provide the native MySQL error in its message rather than errorInfo.
+ $message=$e->getMessage();
+ return in_array((int)$state,[2002,2003,2006,2013,2055,1040,1203],true)
+  || preg_match('/\[(?:2002|2003|2006|2013|2055|1040|1203)\]/',$message)===1;
+}
+/** MSK_V1522_SAFE_PREPARE_RECONNECT: complete, source-compatible query() replacement.
+ * The SQL guard remains mandatory. Never replay a write after its execution
+ * has started because its outcome may be unknown. Retry once at connection or
+ * statement preparation (neither phase has executed SQL), and retry a failed
+ * execution only for V140-approved read-only GET queries outside transactions.
+ * No persistent PDO and no cross-request connection state are introduced.
+ */
+function query(string $sql,array $params=[]): PDOStatement {
+ $guarded=main_study_guard_sql($sql);
+ $readExecutionMayRetry=sqm_v140_safe_read($guarded);
+ for($attempt=0;$attempt<2;$attempt++){
+  $phase='connect';
+  $connection=null;
+  try {
+   $connection=db();
+   $phase='prepare';
+   $statement=$connection->prepare($guarded);
+   $phase='execute';
+   $statement->execute($params);
+   return $statement;
+  } catch(PDOException $e) {
+   if($attempt!==0 || !sqm_v140_transient_connection_error($e))throw $e;
+   // On execute, POST and every write can already have modified the DB:
+   // never submit them again automatically, even if MySQL disconnected.
+   if($phase==='execute' && !$readExecutionMayRetry)throw $e;
+   // A reconnect abandons an active transaction, even for a SELECT.
+   if($connection!==null && $connection->inTransaction())throw $e;
+   error_log('Masakhane V1522: retrying one transient MySQL failure before SQL execution or for safe GET read; phase='.$phase);
+   try {db(true);} catch(PDOException $reconnectError) {
+    if(!sqm_v140_transient_connection_error($reconnectError))throw $reconnectError;
+   }
+   usleep(120000);
+  }
+ }
+ throw new RuntimeException('Database connection retry exhausted');
+}
+
+/** Check optional Hostinger cache schema without mutating any database table. */
+function cache_column(string $table, string $column): bool {
+ static $columns=[];
+ if(!in_array($table,['recordings','review_drafts'],true))throw new InvalidArgumentException('Unsupported table');
+ if(!isset($columns[$table])){
+   $st=query('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table]);
+   $columns[$table]=array_fill_keys($st->fetchAll(PDO::FETCH_COLUMN),true);
+ }
+ return isset($columns[$table][$column]);
+}
+function recording_cache_sql(string $column,string $alias='r'): string {
+ if(!in_array($column,['qc_tier2','qc_tier3','qc_final','source_updated_at'],true))throw new InvalidArgumentException('Unsupported QC column');
+ return cache_column('recordings',$column)?$alias.'.'.$column:'NULL';
+}
 function setting(string $name, ?string $default=null): ?string { $s=query('SELECT setting_value FROM app_settings WHERE setting_key=?',[$name])->fetchColumn(); return $s===false?$default:(string)$s; }
 function set_setting(string $name,string $value): void { query('INSERT INTO app_settings(setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',[$name,$value]); }
 function h(mixed $s): string {return htmlspecialchars((string)($s??''),ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
@@ -63,8 +157,20 @@ function flash_html(): string { $list=$_SESSION['flash']??[];unset($_SESSION['fl
 function date_ml(?string $utc, bool $withTime=true): string {if(!$utc)return '—';try{$t=new DateTimeImmutable($utc,new DateTimeZone('UTC'));return $t->setTimezone(new DateTimeZone(APP_TIMEZONE))->format($withTime?'d M Y, H:i':'d M Y');}catch(Throwable){return '—';}}
 function ml_day_bounds(string $date): array {if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$date)||!($dt=DateTimeImmutable::createFromFormat('!Y-m-d',$date,new DateTimeZone(APP_TIMEZONE)))||$dt->format('Y-m-d')!==$date) throw new InvalidArgumentException('Invalid date'); return [$dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),$dt->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')];}
 function ml_today(): string { return (new DateTimeImmutable('now',new DateTimeZone(APP_TIMEZONE)))->format('Y-m-d'); }
-function allowed_record(int $id,array $user): bool {if($user['role']==='admin')return (bool)query('SELECT 1 FROM recordings WHERE id=?',[$id])->fetchColumn(); return (bool)query('SELECT 1 FROM recordings r JOIN supervisor_assignments a ON a.participant_id=r.participant_id AND a.supervisor_id=? WHERE r.id=?',[(int)$user['id'],$id])->fetchColumn();}
-function scope_sql(array $u,string $alias='r'): array {return $u['role']==='admin'?['',[]]:[' AND EXISTS (SELECT 1 FROM supervisor_assignments sa WHERE sa.supervisor_id=? AND sa.participant_id='.$alias.'.participant_id)',[(int)$u['id']]];}
+function msk14991_original_allowed_record(int $id,array $user): bool {
+ if(msk1470_active_batch_id()>0){
+  if(($user['role']??'')==='admin')return (bool)query('SELECT 1 FROM recordings WHERE id=?',[$id])->fetchColumn();
+  return msk1470_can_review($user,$id);
+ }
+if($user['role']==='admin')return (bool)query('SELECT 1 FROM recordings WHERE id=?',[$id])->fetchColumn(); return (bool)query('SELECT 1 FROM recordings r JOIN supervisor_assignments a ON a.participant_id=r.participant_id AND a.supervisor_id=? WHERE r.id=?',[(int)$user['id'],$id])->fetchColumn();
+}
+function msk14991_original_scope_sql(array $u,string $alias='r'): array {
+ if(msk1470_active_batch_id()>0 && ($u['role']??'')!=='admin'){
+  if(!preg_match('/^[a-z][a-z0-9_]*$/D',$alias))throw new InvalidArgumentException('Invalid recording alias');
+  return [' AND EXISTS (SELECT 1 FROM qc_sample_items_v1470 si WHERE si.batch_id='.(int)msk1470_active_batch_id().' AND si.supervisor_id=? AND si.recording_id='.$alias.'.id)',[(int)$u['id']]];
+ }
+return $u['role']==='admin'?['',[]]:[' AND EXISTS (SELECT 1 FROM supervisor_assignments sa WHERE sa.supervisor_id=? AND sa.participant_id='.$alias.'.participant_id)',[(int)$u['id']]];
+}
 function count_value(string $sql,array $p=[]): int {return (int)query($sql,$p)->fetchColumn();}
 function status_label(?string $status): string {return match($status){'needs_review'=>'Needs review','pending'=>'Pending','accepted'=>'Accepted','rejected'=>'Rejected',default=>ucfirst((string)$status)};}
 function duration(int|float|null $ms): string {if($ms===null)return '—';$sec=(float)$ms/1000;return number_format($sec,1).' s';}
@@ -72,3 +178,12 @@ function sync_ready(): bool {$c=cfg(); return !empty($c['api_url'])&&!empty($c['
 function sync_timestamp(): ?string{return setting('last_successful_sync');}
 function sync_fresh(): bool { $s=sync_timestamp();return $s!==null && strtotime($s)>=time()-900; }
 function require_setup(): void {if(!is_file(dirname(__DIR__).'/private/config.php')){header('Location: install.php',true,302);exit;}}
+
+// V1499.1 — complete live-derived authorization wrappers.
+require_once __DIR__.'/recording_access_v14991.php';
+function allowed_record(int $id,array $user): bool {
+    return msk14991_can_open_record($id,$user);
+}
+function scope_sql(array $u,string $alias='r'): array {
+    return msk14991_scope_sql($u,$alias);
+}

@@ -1,0 +1,41 @@
+/* Masakhane V123 unified Zazo AI branding. Loaded LAST by the existing complete page renderer. */
+:root{--zazo-navy:#0d2935;--zazo-navy2:#153b48;--zazo-teal:#0fae9d;--zazo-gold:#eeb047;--zazo-violet:#6449e8;--zazo-bg:#f4f5fb;--zazo-line:#e6e9f0}
+html:not([data-theme=dark]) body:not(.auth-page){background:var(--zazo-bg)}
+.sidebar{background:var(--zazo-navy)!important;color:#e5eff2}
+.sidebar .brand{display:flex;align-items:center;gap:11px;padding-top:3px;padding-bottom:3px}
+.zazo-main-brand{width:42px;height:42px;flex:none;border-radius:12px;background:#fff;object-fit:contain;padding:2px;display:block}
+.sidebar .brand strong{color:#fff;letter-spacing:.07em;font-weight:850}
+.sidebar .brand small{color:#a8c5d0;letter-spacing:.09em}
+.sidebar .menu-caption{color:#91acb9}
+.sidebar .menu-link,.sidebar .nav-group>summary{color:#d9e6ec}
+.sidebar .menu-link:hover,.sidebar .nav-group>summary:hover{background:#ffffff16;color:#fff}
+.sidebar .menu-link.active,.sidebar .nav-group[open]>summary{background:#23465a;color:#fff}
+.sidebar .menu-link.active{border-left:3px solid var(--zazo-gold)}
+.sidebar .menu-link .ico,.sidebar .nav-group .ico{color:#94c4bd}
+.sidebar .sidebar-account{border-top-color:#ffffff25}
+.zf-sidebar-switch{margin:13px 8px 15px}
+.zf-sidebar-switch a{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #ffffff28;border-radius:10px;background:#ffffff0d;color:#e8f6f1;text-decoration:none;font-size:12px;font-weight:750}
+.zf-sidebar-switch a:hover{background:#225365;color:#fff}
+.zf-sidebar-switch svg{width:19px;height:19px;flex:none}
+.topbar{border-bottom:1px solid var(--zazo-line);background:#fff}
+.topbar .top-search{border-radius:11px;border-color:#dfe5ec;background:#f9fbfc}
+.topbar .top-search input{background:transparent}
+.topbar .top-search:focus-within{border-color:var(--zazo-teal);box-shadow:0 0 0 3px #0fae9d18}
+.topbar .icon-button:hover{background:#eef8f6}
+.zf-header-switch{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #cbe9e3;background:#effaf7;color:#0b786c;border-radius:10px;font-size:12px;font-weight:790;white-space:nowrap;text-decoration:none;flex:none;max-width:190px}
+.zf-header-switch:hover{background:#dcf5ef;text-decoration:none}
+.zf-header-switch svg{width:16px;height:16px;flex:none}
+.btn.primary,.btn.sync-button,.btn:not(.outline).primary{background:var(--zazo-violet);border-radius:10px}
+.page-heading .eyebrow,.eyebrow{color:#158f85}
+.card,.panel,.metric-card{border-radius:14px}
+.content{background:transparent}
+.auth-page .auth-card .zazo-main-brand{margin:0 auto 14px;width:59px;height:59px;border-radius:15px;padding:4px;background:#fff;border:1px solid #dfe8ec}
+.auth-page{background:linear-gradient(120deg,#eff5f5,#f7f6fd)}
+html[data-theme=dark] .topbar{background:var(--surface,#1b2734);border-bottom-color:#354354}
+html[data-theme=dark] .zf-header-switch{background:#163f45;color:#b8ede1;border-color:#31656a}
+html[data-theme=dark] .topbar .top-search{background:#1b2835;border-color:#344b5a}
+html[data-theme=dark] .sidebar{background:#081c26!important}
+@media(max-width:1160px){.zf-header-switch{max-width:132px;overflow:hidden;text-overflow:ellipsis}.zf-header-switch .zf-switch-label{overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:920px){.zf-header-switch{padding:8px}.zf-header-switch .zf-switch-label{display:none}}
+@media(max-width:520px){.zazo-main-brand{width:36px;height:36px}.sidebar .brand strong{font-size:12px}.sidebar .brand small{font-size:9px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important}}

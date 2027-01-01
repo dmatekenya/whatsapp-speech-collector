@@ -1,0 +1,70 @@
+/* Masakhane — Picture Annotation complete module stylesheet, Step 13F2.
+ * Scope: .pr-* only; preserves all existing portal and audio QC styles.
+ * Force-loaded with a new query version by the installed Picture Annotation controller.
+ */
+.pr-panel,.pr-review-section{margin:0 0 20px;min-width:0}
+.pr-review-section{overflow:visible}
+.pr-review-section .panel-head{margin-bottom:14px;display:flex;align-items:center;gap:12px}
+.pr-review-section .panel-head h2{margin:0 0 5px}
+.pr-status{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:12px 15px;margin:12px 0 18px;background:#eef5ff;border:1px solid #c8d8f3;border-radius:12px;color:#1d3b68;font-size:13px}
+.pr-status strong{font-weight:700;white-space:nowrap}
+.pr-status span{flex:1;min-width:180px}
+.pr-module-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+.pr-module-nav a{display:inline-flex;align-items:center;justify-content:center;padding:9px 14px;border:1px solid #d4daf0;border-radius:10px;background:#fff;text-decoration:none;color:#344aa0;font-size:13px;font-weight:650}
+.pr-module-nav a:focus-visible,.pr-module-nav a:hover{border-color:#7c78d9;background:#f2f1ff}
+.pr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:10px 0 18px}
+.pr-readonly-metric,.pr-kpi{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:7px;background:#f7f9fc;border:1px solid #e0e7f2;border-radius:12px;padding:16px}
+.pr-readonly-metric span,.pr-kpi span{display:block;color:#64748b;font-size:12px}
+.pr-readonly-metric strong,.pr-kpi strong{display:block;color:#172d59;font-size:26px;font-weight:720;line-height:1.15}
+.pr-table-wrap{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;border:1px solid #e2e8f0;border-radius:12px}
+.pr-table{width:100%;border-collapse:collapse;min-width:600px}
+.pr-table th,.pr-table td{padding:12px 14px;text-align:left;vertical-align:middle;border-bottom:1px solid #e8edf7;line-height:1.35}
+.pr-table thead{background:#f7f9fc}.pr-table th{font-size:12px;color:#596b86;font-weight:700}
+.pr-table tbody tr:last-child td{border-bottom:0}.pr-table small,.pr-muted{font-size:12px;color:#64748b}
+.pr-table form{margin:0}
+.pr-member-form{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pr-member-form select{max-width:220px;min-width:155px;flex:1}
+.pr-inline-form{display:inline-flex;margin:0;max-width:100%}
+.pr-review-section input,.pr-review-section select,.pr-review-section textarea{box-sizing:border-box;max-width:100%;font:inherit}
+.pr-review-section select,.pr-review-section input[type="text"],.pr-review-section textarea{padding:10px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#172d3d}
+.pr-review-section button{cursor:pointer}
+/* Strictly bounded thumbnails. Includes stronger specificity to beat old cached rules. */
+.pr-review-section .pr-picture-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))!important;gap:14px!important;align-items:stretch!important;width:100%!important;max-width:100%!important;min-width:0!important}
+.pr-review-section .pr-picture-grid>.pr-picture-card{display:flex!important;flex-direction:column!important;min-width:0!important;width:auto!important;height:auto!important;max-width:100%!important;background:#fff!important;border:1px solid #e1e6f0!important;border-radius:12px!important;overflow:hidden!important;text-decoration:none!important;color:#233956!important;box-shadow:none!important}
+.pr-review-section .pr-picture-grid>.pr-picture-card:hover,.pr-review-section .pr-picture-grid>.pr-picture-card:focus-visible{border-color:#7771e9!important;box-shadow:0 4px 17px #2222!important;transform:translateY(-1px)}
+.pr-review-section .pr-picture-grid>.pr-picture-card>.pr-picture-thumbnail{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 158px!important;height:158px!important;min-height:0!important;max-height:158px!important;width:100%!important;max-width:100%!important;overflow:hidden!important;background:#101827!important}
+.pr-review-section .pr-picture-grid>.pr-picture-card>.pr-picture-thumbnail>img{display:block!important;width:100%!important;height:158px!important;min-height:0!important;max-height:158px!important;max-width:100%!important;object-fit:contain!important;object-position:center!important}
+.pr-review-section .pr-picture-grid>.pr-picture-card>span:last-child{display:flex;flex-direction:column;gap:4px;padding:10px 12px;min-width:0;overflow-wrap:anywhere}
+.pr-review-section .pr-picture-grid>.pr-picture-card strong{font-size:12px;font-weight:650;line-height:1.3}
+.pr-review-section .pr-picture-grid>.pr-picture-card small{font-size:11px;color:#687894;line-height:1.4}
+.pr-pager{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:18px;flex-wrap:wrap}
+/* Selected picture is a dedicated detail-first page. */
+.pr-detail{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,1fr);align-items:start;gap:22px;margin-top:14px}
+.pr-photo{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;max-width:100%;border:1px solid #e0e7f1;border-radius:13px;background:#f8faff;padding:10px;text-align:center;overflow:hidden;text-decoration:none}
+.pr-photo img{display:block;width:100%;height:auto;max-width:100%;max-height:min(66vh,620px);min-height:0;object-fit:contain;object-position:center;border-radius:8px}
+.pr-photo small{display:block;margin-top:9px;color:#5f718e;font-size:12px}
+.pr-picture-info{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.pr-meta{display:grid;grid-template-columns:minmax(110px,140px) minmax(0,1fr);gap:9px 12px;margin:0;align-items:start}
+.pr-meta dt{margin:0;color:#61738b;font-size:13px;font-weight:650}
+.pr-meta dd{margin:0;min-width:0;color:#1f3554;font-size:13px;overflow-wrap:anywhere}
+.pr-manage{border:1px solid #e0e8f2;border-radius:12px;padding:16px;margin-top:16px;min-width:0;background:#fbfcff}
+.pr-manage h3{margin:0 0 9px;font-size:15px}
+.pr-manage p{font-size:13px;color:#60738a}
+.pr-manage form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:14px}
+.pr-manage form>label{flex:1;min-width:145px;display:grid;gap:6px;font-weight:600;font-size:12px}
+.pr-decision{display:grid!important;grid-template-columns:1fr!important;gap:12px!important}
+.pr-decision label{display:grid;gap:6px;font-weight:600;font-size:12px}
+.pr-decision select,.pr-decision input,.pr-decision textarea{width:100%}
+.pr-check{display:flex;align-items:start;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:15px 0;border-top:1px solid #e1e7f0}
+.pr-check>div{display:grid;gap:6px}
+.pr-check form{display:flex;gap:9px;align-items:end;flex-wrap:wrap}
+.pr-check form label{display:grid;gap:6px;font-size:12px}
+.pr-check form input,.pr-check form select{padding:9px}
+@media(max-width:1020px){.pr-detail{grid-template-columns:minmax(0,1fr) minmax(220px,.9fr)}.pr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.pr-detail{grid-template-columns:1fr}.pr-meta{grid-template-columns:minmax(100px,130px) minmax(0,1fr)}.pr-photo img{max-height:60vh}.pr-review-section .pr-picture-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr))!important}.pr-table{min-width:520px}}
+@media(max-width:500px){.pr-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pr-readonly-metric{padding:12px}.pr-readonly-metric strong{font-size:22px}.pr-status{flex-direction:column}.pr-status span{min-width:0}.pr-review-section .pr-picture-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}.pr-review-section .pr-picture-grid>.pr-picture-card>.pr-picture-thumbnail{height:126px!important;max-height:126px!important;flex-basis:126px!important}.pr-review-section .pr-picture-grid>.pr-picture-card>.pr-picture-thumbnail>img{height:126px!important;max-height:126px!important}.pr-member-form{flex-wrap:wrap}}
+
+/* Step 13F4: administrative allocations remain visually separate from review decisions. */
+.pr-manage { margin-block: 1rem; }
+.pr-manage form { max-width: 760px; }
+.pr-manage .btn { white-space: nowrap; }

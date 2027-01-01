@@ -53,7 +53,7 @@ while IFS= read -r path; do
     CHANGED+=("$f")
     git show "$BASE:$path" 2>/dev/null | cmp -s - "$LIVE/$f" || EDITED+=("$f")
   fi
-done < <(git ls-files supervision_dashboard)
+done <<<"$(git ls-files supervision_dashboard)"
 
 echo "Deploying $(git log -1 --format='%h %s')"
 for f in ${CHANGED[@]+"${CHANGED[@]}"}; do echo "  change  $f"; done

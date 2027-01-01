@@ -10,6 +10,9 @@
  */
 declare(strict_types=1);
 
+/** How old the saved recording list may be when a refresh fails. */
+const MAIN_SCOPE_MAX_STALE_SECONDS = 6 * 3600;
+
 function main_scope_valid_ids(mixed $value): array {
     if (!is_array($value) || count($value) > 250000) {
         throw new RuntimeException('Invalid recording inventory length');
@@ -164,21 +167,35 @@ function main_study_main_ids(): array {
     @chmod($lock,0600);
     try {
         if(!flock($handle,LOCK_EX))throw new RuntimeException('Cannot lock provenance inventory');
-        $data=null;
+        $data=null;$stale=null;
         if(is_file($file) && !is_link($file)) {
             $candidate=require $file;
             if(is_array($candidate) && is_int($candidate['generated_at']??null)
                 && $candidate['generated_at']<=time()+5
-                && $candidate['generated_at']>=time()-60
+                && $candidate['generated_at']>=time()-MAIN_SCOPE_MAX_STALE_SECONDS
                 && is_array($candidate['main_ids']??null)) {
-                $data=main_scope_valid_ids($candidate['main_ids']);
-                if(count($data)!==($candidate['source_count']??-1)) {
+                $known=main_scope_valid_ids($candidate['main_ids']);
+                if(count($known)!==($candidate['source_count']??-1)) {
                     throw new RuntimeException('Production allowlist cache incomplete');
                 }
+                if($candidate['generated_at']>=time()-60)$data=$known;
+                else $stale=$known;
+                // A refresh failed in the last two minutes: don't make every page load retry it.
+                clearstatcache(true,$lock);
+                if($stale!==null && filemtime($lock)>time()-120)$data=$stale;
             }
         }
         if($data===null){
-            $data=main_scope_fetch_main_ids();
+            // Clips keep arriving during collection, so a refresh can fail. Keep using the last
+            // good list for a while (new clips only appear later) instead of failing the page.
+            try { $data=main_scope_fetch_main_ids(); }
+            catch(Throwable $e) {
+                if($stale===null)throw $e;
+                @touch($lock);
+                error_log('Main-study list refresh failed; using the last good list: '.$e->getMessage());
+                $memo=$stale;
+                return $stale;
+            }
             $payload='<?php return '.var_export([
                 'generated_at'=>time(), 'source_count'=>count($data), 'main_ids'=>$data,
             ],true).";\n";

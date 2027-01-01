@@ -19,7 +19,11 @@ function staff119_workforce_cfg(): array {
     if (!is_array($v) || !is_array($v['hr_portal_ids'] ?? null)) throw new RuntimeException('Workforce HR configuration invalid.');
     return $v;
 }
-function staff119_hr_ids(): array { return array_values(array_unique(array_map('intval', staff119_workforce_cfg()['hr_portal_ids']))); }
+function staff119_hr_ids(): array {
+    // No payroll settings on the server: nobody is HR. Supervisors must still be able to work.
+    if (!file_exists(staff119_config_path())) return [];
+    return array_values(array_unique(array_map('intval', staff119_workforce_cfg()['hr_portal_ids'])));
+}
 function staff119_role_override(int $id): ?string {
     $st = db()->prepare('SELECT staff_role FROM staff119_roles WHERE user_id=?');
     $st->execute([$id]);
